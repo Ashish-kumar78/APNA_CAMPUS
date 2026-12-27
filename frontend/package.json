@@ -10,10 +10,10 @@
     "dev:server": "node --watch server/index.js",
     "build": "vite build",
     "test": "vitest run",
+    "test:scripts": "node --test tests/calendarCompleteIntegration.test.mjs tests/canteenFullIntegration.test.mjs tests/hostelAdminIntegration.test.mjs tests/hostelAttendanceAdminEditAndWardenSync.test.mjs tests/hostelAttendanceStudentDateSync.test.mjs tests/hostelBackendSyncAndWardenReassign.test.mjs tests/hostelBuildingsBlocksActionsSync.test.mjs tests/hostelStaffRosterWardenSync.test.mjs tests/transportFullIntegration.test.mjs tests/wardenCurfewPolicyPermission.test.mjs tests/wardenDocumentsPdfIntegration.test.mjs tests/wardenDutyLeaveIntegration.test.mjs tests/wardenDynamicDropdownAndLeaveUI.test.mjs tests/wardenPendingTasksIntegration.test.mjs tests/wardenPhotoAndGenderSync.test.mjs tests/wardenTakeAttendanceFlow.test.mjs",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "apna-campus": "file:..",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
@@ -31,6 +31,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@prisma/client": "^5.22.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",

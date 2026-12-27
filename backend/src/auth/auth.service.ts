@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import * as crypto from 'crypto';
 import {
   Injectable,
   UnauthorizedException,
@@ -8,29 +9,119 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.dto';
-import { DEMO_USERS } from './demo-users';
+import { getRequiredJwtSecret, getJwtExpiresIn } from '../config/env';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+
+const BCRYPT_ROUNDS = 12;
+const INVALID_CREDENTIALS_MSG =
+  'Invalid credentials. Please check your College ID and password.';
 
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
 
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(private readonly prisma: PrismaService) {}
+
+  private resolvePreferencesFallbackPath(): string {
+    const baseDir = process.cwd().endsWith('backend')
+      ? process.cwd()
+      : path.resolve(process.cwd(), 'backend');
+    return path.resolve(baseDir, 'data', 'user_preferences_store.json');
+  }
+
+  formatAuthenticatedUser(user: any, studentRecordOverride?: any) {
+    const studentRecord =
+      studentRecordOverride !== undefined ? studentRecordOverride : user?.student || null;
+    const roleEnum = user.roleEnum || user.role;
+    const roleKey = String(roleEnum).toLowerCase();
+
+    const photoDoc = studentRecord?.documents?.find(
+      (d: any) =>
+        d.category === 'photo' || /photo|passport/i.test(d.fileName || d.category || ''),
+    );
+    const studentPhoto = photoDoc?.fileUrl || null;
+
+    const regNo =
+      roleEnum === 'STUDENT'
+        ? studentRecord?.rollNumber || studentRecord?.studentId || user.identifier
+        : undefined;
+    const facultyId =
+      roleEnum !== 'STUDENT' && user.identifier
+        ? String(user.identifier).toUpperCase()
+        : undefined;
+
+    return {
+      id: user.id,
+      name: studentRecord?.name || user.name,
+      email: studentRecord?.email || user.email,
+      personalEmail: studentRecord?.personalEmail || null,
+      phone: studentRecord?.phone || user.phone || null,
+      identifier: studentRecord?.studentId || user.identifier,
+      studentId: studentRecord?.studentId || user.identifier,
+      rollNumber: studentRecord?.rollNumber || user.identifier,
+      registrationNumber: regNo,
+      identity: facultyId || regNo,
+      photo: studentPhoto,
+      photoUrl: studentPhoto,
+      avatar: studentPhoto,
+      role: roleKey,
+      roleEnum,
+      designation: user.designation || user.detail || '',
+      permissions: Array.isArray(user.permissions) ? user.permissions : [],
+      department: studentRecord?.department || user.department || '',
+      program: studentRecord?.programme?.name || studentRecord?.department || '',
+      course: studentRecord?.programme?.name || '',
+      branch: studentRecord?.department || user.department || '',
+      semester: studentRecord?.semester || '',
+      section: studentRecord?.section || '',
+      batch: studentRecord?.academicYear || '',
+      academicYear: studentRecord?.academicYear || '',
+      gender: studentRecord?.gender || null,
+      dob: studentRecord?.dob || null,
+      category: studentRecord?.category || null,
+      guardians: studentRecord?.guardians || [],
+      addresses: studentRecord?.addresses || [],
+      detail: studentRecord
+        ? [studentRecord.semester, studentRecord.section].filter(Boolean).join(' · ')
+        : user.detail || '',
+      lastLogin: user.lastLogin || null,
+    };
+  }
+
+  private signAccessToken(user: {
+    id: string;
+    email: string;
+    role: string;
+    identifier: string;
+  }): string {
+    const secret = getRequiredJwtSecret();
+    const expiresIn = getJwtExpiresIn() as jwt.SignOptions['expiresIn'];
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      identifier: user.identifier,
+    };
+    return jwt.sign(payload, secret, { expiresIn });
+  }
 
   async login(dto: LoginDto) {
-    if (!dto || !dto.identifier || typeof dto.identifier !== 'string' || !dto.identifier.trim()) {
+    if (!dto || typeof dto.identifier !== 'string' || !dto.identifier.trim()) {
       throw new BadRequestException('Identifier is required.');
     }
-    if (!dto.password || typeof dto.password !== 'string') {
+    if (typeof dto.password !== 'string' || !dto.password.length) {
       throw new BadRequestException('Password is required.');
     }
-    const rawKey = dto.identifier.trim().toLowerCase();
-// Fast indexed query: check exact matches first, fall back to case-insensitive match
+
+    const trimmedId = dto.identifier.trim();
+    const rawKey = trimmedId.toLowerCase();
+
+    // Lookup user by exact identifier/email (case-insensitive fallback)
     let user = await this.prisma.user.findFirst({
       where: {
         OR: [
-          { identifier: dto.identifier.trim() },
+          { identifier: trimmedId },
           { email: rawKey },
           { identifier: { equals: rawKey, mode: 'insensitive' } },
           { email: { equals: rawKey, mode: 'insensitive' } },
@@ -38,69 +129,33 @@ export class AuthService {
       },
     });
 
-    // Check if user entered student roll number or student ID
+    // Also allow students to sign in using their linked roll number, student ID, or email
     if (!user) {
       const studentMatch = await this.prisma.student.findFirst({
         where: {
           OR: [
-            { rollNumber: { equals: dto.identifier.trim(), mode: 'insensitive' } },
-            { studentId: { equals: dto.identifier.trim(), mode: 'insensitive' } },
+            { rollNumber: { equals: trimmedId, mode: 'insensitive' } },
+            { studentId: { equals: trimmedId, mode: 'insensitive' } },
             { email: { equals: rawKey, mode: 'insensitive' } },
             { personalEmail: { equals: rawKey, mode: 'insensitive' } },
           ],
         },
+        select: { userId: true },
       });
-      if (studentMatch && studentMatch.userId) {
+      if (studentMatch?.userId) {
         user = await this.prisma.user.findUnique({
           where: { id: studentMatch.userId },
         });
       }
     }
 
-    // Check alias mapping if identifier is a generic role name
-    if (!user) {
-      const roleAliases: Record<string, string> = {
-        placement: 'TPO-001',
-        faculty: 'FAC-042',
-        hod: 'HOD-CSE',
-        admin: 'ADM-001',
-        principal: 'DIR-001',
-        director: 'DIR-001',
-        management: 'MGMT-001',
-        accounts: 'ACC-012',
-        library: 'LIB-001',
-        transport: 'TRN-001',
-        hostel: 'HSTL-001',
-        warden: 'HSTL-001',
-        canteen: 'CANT-001',
-        admissions: 'ADM-OFF-01',
-        admission: 'ADM-OFF-01',
-        scholarship: 'SCH-001',
-        examcell: 'EXAM-001',
-        student: '2401432255',
-        security: 'SEC-101',
-        guard: 'SEC-101',
-        mess: 'MESS-101',
-        mess_manager: 'MESS-101',
-      };
-      const mappedId = roleAliases[rawKey];
-      if (mappedId) {
-        user = await this.prisma.user.findFirst({
-          where: { identifier: mappedId },
-        });
-      }
+    if (!user || !user.passwordHash) {
+      throw new UnauthorizedException(INVALID_CREDENTIALS_MSG);
     }
 
-    if (!user) {
-      throw new UnauthorizedException(
-        'We could not verify those sign-in details. Please check your College ID and password.',
-      );
-    }
-
-    if (!(await bcrypt.compare(dto.password, user.passwordHash))) {
-      throw new UnauthorizedException(
-        'We could not verify those sign-in details. Invalid password.',
-      );
+    const passwordMatches = await bcrypt.compare(dto.password, user.passwordHash);
+    if (!passwordMatches) {
+      throw new UnauthorizedException(INVALID_CREDENTIALS_MSG);
     }
 
     if (!user.isActive) {
@@ -110,38 +165,25 @@ export class AuthService {
     }
 
     if (!user.isActivated && user.role !== 'STUDENT') {
-      throw new UnauthorizedException(
-        'Activate your account before signing in.',
-      );
+      throw new UnauthorizedException('Activate your account before signing in.');
     }
 
-    // Preserve the existing Apna Campus application JWT.
-    const payload = {
-      sub: user.id,
+    const accessToken = this.signAccessToken({
+      id: user.id,
       email: user.email,
       role: user.role,
       identifier: user.identifier,
-    };
+    });
 
-    const secret = process.env.JWT_SECRET;
-    if (!secret) {
-      throw new Error('JWT_SECRET is missing from backend environment configuration.');
-    }
-
-    const expiresIn = (process.env.JWT_EXPIRES_IN || '8h') as jwt.SignOptions['expiresIn'];
-
-    const accessToken = jwt.sign(payload, secret, { expiresIn });
-
-    // Update the last login timestamp asynchronously (non-blocking for instant response).
+    const loginTime = new Date();
     this.prisma.user
       .update({
         where: { id: user.id },
-        data: { lastLogin: new Date(), isActivated: true },
+        data: { lastLogin: loginTime, isActivated: true },
       })
-      .catch(() => {});
-
-    // Preserve the profile structure expected by the frontend.
-    const roleKey = user.role.toLowerCase();
+      .catch((err) => {
+        this.logger.warn(`Failed to update lastLogin for user ${user?.id}: ${err?.message}`);
+      });
 
     let studentRecord: any = null;
     if (user.role === 'STUDENT') {
@@ -162,105 +204,65 @@ export class AuthService {
       });
     }
 
-    const photoDoc = studentRecord?.documents?.find((d: any) =>
-      d.category === 'photo' || /photo|passport/i.test(d.fileName || d.category || '')
-    );
-    const studentPhoto = photoDoc?.fileUrl || null;
-
-    const regNo = user.role === 'STUDENT'
-      ? (studentRecord?.rollNumber || studentRecord?.studentId || user.identifier)
-      : undefined;
-    const facultyId = user.role !== 'STUDENT' ? user.identifier.toUpperCase() : undefined;
-
     return {
       success: true,
-
-      // Existing backend token for protected Apna Campus APIs.
       accessToken,
-
-      user: {
-        id: user.id,
-        name: studentRecord?.name || user.name,
-        email: studentRecord?.email || user.email,
-        personalEmail: studentRecord?.personalEmail,
-        phone: studentRecord?.phone || user.phone || '+91 94370 12345',
-        identifier: studentRecord?.studentId || user.identifier,
-        studentId: studentRecord?.studentId || user.identifier,
-        rollNumber: studentRecord?.rollNumber || user.identifier,
-        registrationNumber: regNo,
-        identity: facultyId || regNo,
-        photo: studentPhoto,
-        photoUrl: studentPhoto,
-        avatar: studentPhoto,
-        role: roleKey,
-        roleEnum: user.role,
-        designation: user.designation || user.detail || '',
-        permissions: user.permissions || [],
-        department: studentRecord?.department || user.department || 'Computer Science & Engineering',
-        program: studentRecord?.programme?.name || studentRecord?.department || 'B.Tech',
-        course: studentRecord?.programme?.name || 'Bachelor of Technology',
-        branch: studentRecord?.department || user.department,
-        semester: studentRecord?.semester || 'Semester 1',
-        section: studentRecord?.section || 'Section A',
-        batch: studentRecord?.academicYear || '2026-27',
-        academicYear: studentRecord?.academicYear || '2026-27',
-        gender: studentRecord?.gender || 'Not Specified',
-        dob: studentRecord?.dob,
-        category: studentRecord?.category || 'General',
-        guardians: studentRecord?.guardians || [],
-        addresses: studentRecord?.addresses || [],
-        detail: studentRecord
-          ? `${studentRecord.semester} · ${studentRecord.section}`
-          : (user.detail || (user.role === 'STUDENT' ? 'Semester 1 · Section A' : 'School of Computing')),
-        lastLogin: new Date(),
-      },
+      user: this.formatAuthenticatedUser(
+        { ...user, lastLogin: loginTime },
+        studentRecord,
+      ),
     };
-
   }
 
   async validateUserById(id: string) {
-    try {
-      const user = await this.prisma.user.findUnique({
-        where: { id },
-        include: { student: true, faculty: true, hod: true },
-      });
-
-      if (user) {
-        const roleKey = user.role.toLowerCase();
-        const regNo = user.student?.rollNumber || user.student?.studentId;
-
-        return {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          identifier: user.identifier,
-          role: roleKey,
-          roleEnum: user.role,
-          registrationNumber: regNo,
-          identity: user.faculty?.employeeId || regNo,
-          department: user.department || 'Computer Science & Engineering',
-          detail: user.detail || '',
-        };
-      }
-    } catch { }
-
-    const demo = Object.values(DEMO_USERS).find((u) => u.id === id);
-    if (demo) {
-      return {
-        id: demo.id,
-        name: demo.name,
-        email: demo.email,
-        identifier: demo.identifier,
-        role: demo.role.toLowerCase(),
-        roleEnum: demo.role,
-        registrationNumber: demo.registrationNumber,
-        identity: demo.identifier,
-        department: demo.department,
-        detail: demo.detail,
-      };
+    if (!id || typeof id !== 'string' || !id.trim()) {
+      return null;
     }
 
-    return null;
+    const user = await this.prisma.user.findUnique({
+      where: { id: id.trim() },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        identifier: true,
+        role: true,
+        department: true,
+        detail: true,
+        designation: true,
+        permissions: true,
+        isActive: true,
+        isActivated: true,
+        student: true,
+        faculty: true,
+        hod: true,
+      },
+    });
+
+    if (!user || !user.isActive) {
+      return null;
+    }
+
+    if (!user.isActivated && user.role !== 'STUDENT') {
+      return null;
+    }
+
+    const roleKey = user.role.toLowerCase();
+    const regNo = user.student?.rollNumber || user.student?.studentId;
+
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      identifier: user.identifier,
+      role: roleKey,
+      roleEnum: user.role,
+      permissions: Array.isArray(user.permissions) ? user.permissions : [],
+      registrationNumber: regNo,
+      identity: user.faculty?.employeeId || regNo,
+      department: user.department || '',
+      detail: user.detail || '',
+    };
   }
 
   async checkActivationToken(token: string) {
@@ -268,15 +270,16 @@ export class AuthService {
       throw new BadRequestException('Activation token is required.');
     }
     const cleanToken = token.trim();
-const user = await this.prisma.user.findFirst({
+    const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
+    const user = await this.prisma.user.findFirst({
       where: {
-        activationToken: cleanToken,
+        OR: [{ activationToken: tokenHash }, { activationToken: cleanToken }],
         isActivated: false,
+        isActive: true,
         tokenExpiresAt: { gt: new Date() },
       },
       include: { student: true },
     });
-
 
     if (!user) {
       throw new BadRequestException('Invalid or expired activation link.');
@@ -299,36 +302,38 @@ const user = await this.prisma.user.findFirst({
       throw new BadRequestException('Activation token is required.');
     }
 
-if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
       throw new BadRequestException(
         'Password must be at least 6 characters long.',
       );
     }
 
     const cleanToken = token.trim();
+    const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
 
     const user = await this.prisma.user.findFirst({
       where: {
-        activationToken: cleanToken,
+        OR: [{ activationToken: tokenHash }, { activationToken: cleanToken }],
         isActivated: false,
+        isActive: true,
         tokenExpiresAt: { gt: new Date() },
       },
     });
-
 
     if (!user) {
       throw new BadRequestException('Invalid or expired activation token.');
     }
 
-    const salt = await bcrypt.genSalt(10);
+    const salt = await bcrypt.genSalt(BCRYPT_ROUNDS);
     const passwordHash = await bcrypt.hash(newPassword, salt);
 
     const updatedUser = await this.prisma.$transaction(async (tx) => {
       const activation = await tx.user.updateMany({
         where: {
           id: user.id,
-          activationToken: cleanToken,
+          activationToken: user.activationToken,
           isActivated: false,
+          isActive: true,
           tokenExpiresAt: { gt: new Date() },
         },
         data: {
@@ -339,60 +344,63 @@ if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
         },
       });
       if (activation.count !== 1) {
-        throw new BadRequestException('Invalid, expired, or already-used activation token.');
+        throw new BadRequestException(
+          'Invalid, expired, or already-used activation token.',
+        );
       }
 
       return tx.user.findUniqueOrThrow({
         where: { id: user.id },
-        include: { student: true, faculty: true, hod: true },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          identifier: true,
+          role: true,
+          department: true,
+          detail: true,
+          designation: true,
+          permissions: true,
+          lastLogin: true,
+          student: {
+            include: {
+              programme: true,
+              guardians: true,
+              addresses: true,
+              documents: true,
+            },
+          },
+          faculty: true,
+          hod: true,
+        },
       });
     });
 
-    const payload = {
-      sub: updatedUser.id,
+    const accessToken = this.signAccessToken({
+      id: updatedUser.id,
       email: updatedUser.email,
       role: updatedUser.role,
       identifier: updatedUser.identifier,
-    };
-
-    const secret = process.env.JWT_SECRET;
-    if (!secret) {
-      throw new Error('JWT_SECRET is missing from backend environment configuration.');
-    }
-
-    const expiresIn = (process.env.JWT_EXPIRES_IN || '8h') as jwt.SignOptions['expiresIn'];
-    const accessToken = jwt.sign(payload, secret, { expiresIn });
-
-    const roleKey = updatedUser.role.toLowerCase();
-    const regNo =
-      updatedUser.student?.rollNumber ||
-      updatedUser.student?.studentId;
+    });
 
     return {
       success: true,
       message: 'Account activated successfully! Welcome to Apna Campus.',
       accessToken,
-      user: {
-        id: updatedUser.id,
-        name: updatedUser.name,
-        email: updatedUser.email,
-        phone: updatedUser.phone || '+91 94370 12345',
-        identifier: updatedUser.identifier,
-        role: roleKey,
-        roleEnum: updatedUser.role,
-        registrationNumber: regNo,
-        department:
-          updatedUser.department ||
-          updatedUser.student?.department ||
-          'Computer Science & Engineering',
-        detail: updatedUser.detail || 'Semester 1 · Section A',
-      },
+      user: this.formatAuthenticatedUser(updatedUser, updatedUser.student),
     };
   }
 
   async forgotPassword(emailOrIdentifier: string) {
-    if (!emailOrIdentifier || typeof emailOrIdentifier !== 'string' || !emailOrIdentifier.trim()) {
-      throw new BadRequestException('Email or registration identifier is required.');
+    if (
+      !emailOrIdentifier ||
+      typeof emailOrIdentifier !== 'string' ||
+      !emailOrIdentifier.trim()
+    ) {
+      throw new BadRequestException(
+        'Email or registration identifier is required.',
+      );
     }
     const rawKey = emailOrIdentifier.trim().toLowerCase();
     const user = await this.prisma.user.findFirst({
@@ -408,8 +416,7 @@ if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
       },
     });
 
-
-    if (!user) {
+    if (!user || !user.isActive) {
       return {
         success: true,
         message:
@@ -417,16 +424,13 @@ if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
       };
     }
 
-    const crypto = await import('crypto');
     const resetToken = crypto.randomBytes(24).toString('hex');
     const tokenExpiresAt = new Date(Date.now() + 3600000);
 
-    try {
-      await this.prisma.user.update({
-        where: { id: user.id },
-        data: { resetToken, tokenExpiresAt },
-      });
-    } catch { }
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { resetToken, tokenExpiresAt },
+    });
 
     const isProduction = process.env.NODE_ENV === 'production';
 
@@ -451,15 +455,15 @@ if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
       );
     }
 
-    let user: any = null;
-    try {
-      user = await this.prisma.user.findFirst({
-        where: {
-          resetToken: resetToken.trim(),
-          tokenExpiresAt: { gt: new Date() },
-        },
-      });
-    } catch { }
+    const cleanToken = resetToken.trim();
+
+    const user = await this.prisma.user.findFirst({
+      where: {
+        resetToken: cleanToken,
+        isActive: true,
+        tokenExpiresAt: { gt: new Date() },
+      },
+    });
 
     if (!user) {
       throw new BadRequestException(
@@ -467,19 +471,29 @@ if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
       );
     }
 
-    const salt = await bcrypt.genSalt(10);
+    const salt = await bcrypt.genSalt(BCRYPT_ROUNDS);
     const passwordHash = await bcrypt.hash(newPassword, salt);
 
-    try {
-      await this.prisma.user.update({
-        where: { id: user.id },
+    await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.updateMany({
+        where: {
+          id: user.id,
+          resetToken: cleanToken,
+          isActive: true,
+          tokenExpiresAt: { gt: new Date() },
+        },
         data: {
           passwordHash,
           resetToken: null,
           tokenExpiresAt: null,
         },
       });
-    } catch { }
+      if (updated.count !== 1) {
+        throw new BadRequestException(
+          'Invalid, expired, or already-used password reset token.',
+        );
+      }
+    });
 
     return {
       success: true,
@@ -489,11 +503,12 @@ if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
   }
 
   async getUserPreferences(rawUserId: string) {
-    const userId = String(rawUserId || 'default_user').trim().toLowerCase();
-    const fallbackPath = path.resolve(process.cwd(), 'backend', 'data', 'user_preferences_store.json');
-
-    // Default preferences: Light Mode + English
-    let prefs = { theme: 'light', language: 'en' };
+    const userId = String(rawUserId || '').trim().toLowerCase();
+    if (!userId) {
+      throw new BadRequestException('Authenticated user ID is required.');
+    }
+    const fallbackPath = this.resolvePreferencesFallbackPath();
+    const prefs = { theme: 'light', language: 'en' };
 
     try {
       const dbPref = await (this.prisma as any).userPreference.findUnique({
@@ -509,7 +524,6 @@ if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
       this.logger.debug(`Prisma getUserPreferences fallback: ${e?.message}`);
     }
 
-    // Check JSON file fallback
     try {
       if (fs.existsSync(fallbackPath)) {
         const fileData = JSON.parse(fs.readFileSync(fallbackPath, 'utf8'));
@@ -522,13 +536,25 @@ if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
     return prefs;
   }
 
-  async updateUserPreferences(rawUserId: string, updates: { theme?: string; language?: string }) {
-    const userId = String(rawUserId || 'default_user').trim().toLowerCase();
-    const fallbackPath = path.resolve(process.cwd(), 'backend', 'data', 'user_preferences_store.json');
+  async updateUserPreferences(
+    rawUserId: string,
+    updates: { theme?: string; language?: string },
+  ) {
+    const userId = String(rawUserId || '').trim().toLowerCase();
+    if (!userId) {
+      throw new BadRequestException('Authenticated user ID is required.');
+    }
+    const fallbackPath = this.resolvePreferencesFallbackPath();
 
     const current = await this.getUserPreferences(userId);
-    const newTheme = updates.theme && ['light', 'dark'].includes(updates.theme) ? updates.theme : current.theme;
-    const newLang = updates.language && ['en', 'hi'].includes(updates.language) ? updates.language : current.language;
+    const newTheme =
+      updates?.theme && ['light', 'dark'].includes(updates.theme)
+        ? updates.theme
+        : current.theme;
+    const newLang =
+      updates?.language && ['en', 'hi'].includes(updates.language)
+        ? updates.language
+        : current.language;
 
     const updated = {
       theme: newTheme,
@@ -552,7 +578,6 @@ if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
       this.logger.debug(`Prisma updateUserPreferences fallback: ${e?.message}`);
     }
 
-    // Persist to JSON file fallback
     try {
       const dir = path.dirname(fallbackPath);
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -566,5 +591,4 @@ if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
 
     return updated;
   }
-
 }

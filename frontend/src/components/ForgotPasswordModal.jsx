@@ -192,7 +192,7 @@ export default function ForgotPasswordModal({
 
         {/* Modal Scrollable Body */}
         <div style={{ padding: '24px', overflowY: 'auto' }}>
-          {/* Default Credentials Guidance Note */}
+          {/* Account Verification Guidance Note */}
           <div
             style={{
               background: '#f0fdf4',
@@ -208,25 +208,10 @@ export default function ForgotPasswordModal({
             <div style={{ fontSize: '0.8rem', color: '#166534', lineHeight: 1.45 }}>
               <strong>New Student or First-Time Login?</strong>
               <div style={{ marginTop: '3px' }}>
-                Newly registered candidates already have an initial default password:
+                Please use the activation link sent to your registered email or contact the Admission/Admin Office to set your password.
               </div>
-              <div
-                style={{
-                  display: 'inline-block',
-                  background: '#dcfce7',
-                  border: '1px solid #86efac',
-                  borderRadius: '4px',
-                  padding: '2px 8px',
-                  margin: '4px 0',
-                  fontWeight: 800,
-                  fontFamily: 'monospace',
-                  color: '#15803d',
-                }}
-              >
-                Student@2026
-              </div>
-              <div style={{ fontSize: '0.72rem', color: '#15803d' }}>
-                Use this with your <strong>Student ID</strong> (e.g., <code>AC-2026-1019</code>) or <strong>Roll No</strong> (e.g., <code>26CSE019</code>) directly on the login screen without resetting.
+              <div style={{ fontSize: '0.72rem', color: '#15803d', marginTop: '4px' }}>
+                You can also request a password reset below using your <strong>Student ID</strong>, <strong>Roll Number</strong>, or <strong>Registered Email</strong>.
               </div>
             </div>
           </div>

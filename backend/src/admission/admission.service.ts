@@ -1,107 +1,101 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { PrivateDocumentStorageService } from '../common/storage/private-document-storage.service';
+import { EmailService } from '../common/email/email.service';
+import { UploadCategory } from '../common/security/upload-policy';
 import { ApplicantStatus, Prisma, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 
-const FALLBACK_ADMISSION_PROGRAMMES = [
-  {
-    id: 'prog-btech-cse',
-    code: 'BTECH-CSE',
-    name: 'Bachelor of Technology in Computer Science & Engineering',
-    degreeType: 'UG',
-    departmentCode: 'CSE',
-    durationYears: 4,
-    totalSemesters: 8,
-    status: 'Active'
-  },
-  {
-    id: 'prog-btech-aiml',
-    code: 'BTECH-AIML',
-    name: 'Bachelor of Technology in Artificial Intelligence & Machine Learning',
-    degreeType: 'UG',
-    departmentCode: 'CSE',
-    durationYears: 4,
-    totalSemesters: 8,
-    status: 'Active'
-  },
-  {
-    id: 'prog-btech-ece',
-    code: 'BTECH-ECE',
-    name: 'Bachelor of Technology in Electronics & Communication Engineering',
-    degreeType: 'UG',
-    departmentCode: 'ECE',
-    durationYears: 4,
-    totalSemesters: 8,
-    status: 'Active'
-  },
-  {
-    id: 'prog-btech-ee',
-    code: 'BTECH-EE',
-    name: 'Bachelor of Technology in Electrical Engineering',
-    degreeType: 'UG',
-    departmentCode: 'EE',
-    durationYears: 4,
-    totalSemesters: 8,
-    status: 'Active'
-  },
-  {
-    id: 'prog-btech-mech',
-    code: 'BTECH-MECH',
-    name: 'Bachelor of Technology in Mechanical Engineering',
-    degreeType: 'UG',
-    departmentCode: 'ME',
-    durationYears: 4,
-    totalSemesters: 8,
-    status: 'Active'
-  },
-  {
-    id: 'prog-mtech-cse',
-    code: 'MTECH-CSE',
-    name: 'Master of Technology in Computer Science & Engineering',
-    degreeType: 'PG',
-    departmentCode: 'CSE',
-    durationYears: 2,
-    totalSemesters: 4,
-    status: 'Active'
-  },
-  {
-    id: 'prog-mca',
-    code: 'MCA',
-    name: 'Master of Computer Applications',
-    degreeType: 'PG',
-    departmentCode: 'CA',
-    durationYears: 2,
-    totalSemesters: 4,
-    status: 'Active'
-  },
-  {
-    id: 'prog-bca',
-    code: 'BCA',
-    name: 'Bachelor of Computer Applications',
-    degreeType: 'UG',
-    departmentCode: 'CA',
-    durationYears: 3,
-    totalSemesters: 6,
-    status: 'Active'
-  },
-  {
-    id: 'prog-mba',
-    code: 'MBA',
-    name: 'Master of Business Administration',
-    degreeType: 'PG',
-    departmentCode: 'MGMT',
-    durationYears: 2,
-    totalSemesters: 4,
-    status: 'Active'
+export type AdmissionWorkflowState =
+  | 'DRAFT'
+  | 'SUBMITTED'
+  | 'UNDER_REVIEW'
+  | 'CORRECTION_REQUIRED'
+  | 'VERIFIED'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'ENROLLED';
+
+const ALLOWED_TRANSITIONS: Record<AdmissionWorkflowState, AdmissionWorkflowState[]> = {
+  DRAFT: ['SUBMITTED', 'REJECTED'],
+  SUBMITTED: ['UNDER_REVIEW', 'CORRECTION_REQUIRED', 'VERIFIED', 'REJECTED'],
+  UNDER_REVIEW: ['CORRECTION_REQUIRED', 'VERIFIED', 'REJECTED'],
+  CORRECTION_REQUIRED: ['SUBMITTED', 'UNDER_REVIEW', 'REJECTED'],
+  VERIFIED: ['APPROVED', 'CORRECTION_REQUIRED', 'REJECTED', 'ENROLLED'],
+  APPROVED: ['ENROLLED', 'REJECTED'],
+  REJECTED: [],
+  ENROLLED: [],
+};
+
+function hashToken(raw: string): string {
+  return crypto.createHash('sha256').update(raw).digest('hex');
+}
+
+function getActivationTtlHours(): number {
+  const n = Number(process.env.ACTIVATION_TOKEN_TTL_HOURS);
+  return Number.isFinite(n) && n >= 1 && n <= 168 ? Math.floor(n) : 48;
+}
+
+function normalizeDocEnvelope(raw: any): {
+  list: any[];
+  personalDetails: any;
+  parentDetails: any;
+  academicDetails: any;
+  services: any;
+  workflowState: AdmissionWorkflowState;
+  statusHistory: Array<{
+    previousStatus: string | null;
+    newStatus: string;
+    actor: string;
+    timestamp: string;
+    reason?: string | null;
+  }>;
+} {
+  if (Array.isArray(raw)) {
+    return {
+      list: raw,
+      personalDetails: null,
+      parentDetails: null,
+      academicDetails: null,
+      services: null,
+      workflowState: 'SUBMITTED',
+      statusHistory: [],
+    };
   }
-];
+  const obj = raw && typeof raw === 'object' ? raw : {};
+  return {
+    list: Array.isArray(obj.list) ? obj.list : [],
+    personalDetails: obj.personalDetails || null,
+    parentDetails: obj.parentDetails || null,
+    academicDetails: obj.academicDetails || null,
+    services: obj.services || null,
+    workflowState: (obj.workflowState as AdmissionWorkflowState) || 'SUBMITTED',
+    statusHistory: Array.isArray(obj.statusHistory) ? obj.statusHistory : [],
+  };
+}
+
+function mapCategoryFromDocType(docType: string): UploadCategory {
+  const key = String(docType || '').toLowerCase();
+  if (key.includes('photo') || key.includes('passport')) return 'complaint_image';
+  return 'student_document';
+}
+
+function csvCell(value: unknown): string {
+  const str = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
 
 @Injectable()
 export class AdmissionService {
   private readonly logger = new Logger(AdmissionService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: PrivateDocumentStorageService,
+    private readonly emailService: EmailService,
+  ) {}
 
   async getApplicants(query?: { search?: string; status?: string; programmeId?: string; academicYear?: string }) {
     const where: any = {};
@@ -250,8 +244,8 @@ export class AdmissionService {
       if (data.directEnroll && created) {
         const enrollment = await this.approveAndEnroll(
           created.id,
-          'Admission Cell Desk',
-          data.initialPassword || 'Student@2026',
+          'Authorized Admissions Officer',
+          data.initialPassword,
         );
         return {
           ...created,
@@ -455,12 +449,18 @@ export class AdmissionService {
    * 9. Write audit log trail.
    */
   async approveAndEnroll(applicantId: string, approvedBy: string, passwordInput?: string) {
-    const initialPassword = passwordInput && typeof passwordInput === 'string' && passwordInput.trim().length >= 6
-      ? passwordInput.trim()
-      : 'Student@2026';
-    const passwordHash = await bcrypt.hash(initialPassword, 10);
-    const activationToken = crypto.randomBytes(32).toString('hex');
-    const activationExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    // NEVER use a universal/predictable password like 'Student@2026'.
+    // Unless an authorized caller passes an explicit strong password, generate an unguessable random placeholder
+    // so the student MUST complete single-use email activation to set their own password.
+    const explicitStrongPassword =
+      passwordInput && typeof passwordInput === 'string' && passwordInput.trim().length >= 10
+        ? passwordInput.trim()
+        : null;
+    const rawPlaceholder = explicitStrongPassword || crypto.randomBytes(24).toString('base64url');
+    const passwordHash = await bcrypt.hash(rawPlaceholder, 12);
+    const rawActivationToken = crypto.randomBytes(32).toString('hex');
+    const hashedActivationToken = hashToken(rawActivationToken);
+    const activationExpiresAt = new Date(Date.now() + getActivationTtlHours() * 60 * 60 * 1000);
     const emailDomain = (process.env.STUDENT_EMAIL_DOMAIN || 'apnacampus.edu.in')
       .trim()
       .replace(/^@/, '')
@@ -519,7 +519,7 @@ export class AdmissionService {
         uniqueRollNumber = nextIds.uniqueRollNumber;
         officialEmail = await this.generateStudentEmail(tx, applicant.name, emailDomain, studentIdNumber);
 
-        // 1. Create authoritative Student record with Pending Section Allocation status
+        // 1. Create authoritative Student record with Pending Section Allocation status (no fabricated defaults)
         student = await tx.student.create({
           data: {
             studentId: studentIdNumber,
@@ -528,11 +528,11 @@ export class AdmissionService {
             email: officialEmail,
             personalEmail: applicant.email,
             phone: applicant.phone,
-            gender: applicant.gender || personal.gender || 'Male',
-            dob: applicant.dob || personal.dob || '2005-08-15',
-            bloodGroup: personal.bloodGroup || 'O+',
-            category: applicant.category || personal.category || 'General',
-            religion: personal.religion || 'Hindu',
+            gender: applicant.gender || personal.gender || null,
+            dob: applicant.dob || personal.dob || null,
+            bloodGroup: personal.bloodGroup || null,
+            category: applicant.category || personal.category || null,
+            religion: personal.religion || null,
             department: deptName,
             deptCode,
             semester: 'Semester 1',
@@ -540,8 +540,14 @@ export class AdmissionService {
             academicYear: academicYear,
             status: 'Pending Section Allocation',
             cgpa: 0.0,
-            attendance: 100,
-            walletBalance: 500.0,
+            attendance: 0,
+            walletBalance: 0.0,
+            hostelName: null,
+            roomNumber: null,
+            bedNumber: null,
+            floor: null,
+            wardenName: null,
+            wardenContact: null,
             programmeId: prog?.id || null,
           },
         });
@@ -702,9 +708,9 @@ export class AdmissionService {
             department: deptName,
             detail: `Semester 1 · ${student.section}`,
             isActive: true,
-            isActivated: true,
-            activationToken: activationToken,
-            tokenExpiresAt: activationExpiresAt,
+            isActivated: Boolean(explicitStrongPassword),
+            activationToken: explicitStrongPassword ? null : hashedActivationToken,
+            tokenExpiresAt: explicitStrongPassword ? null : activationExpiresAt,
             permissions: ['student.portal', 'academics.view', 'attendance.view', 'marks.view', 'complaints.submit'],
           },
         });
@@ -715,6 +721,12 @@ export class AdmissionService {
             role: Role.STUDENT,
             detail: `Semester 1 · ${student.section}`,
             isActive: true,
+            ...(!explicitStrongPassword && !user.isActivated
+              ? {
+                  activationToken: hashedActivationToken,
+                  tokenExpiresAt: activationExpiresAt,
+                }
+              : {}),
           },
         });
       }
@@ -727,7 +739,17 @@ export class AdmissionService {
         });
       }
 
-      // 5. Update Applicant to ENROLLED
+      // 5. Update Applicant to ENROLLED & record state transition history
+      const envDoc = normalizeDocEnvelope(applicant.documents);
+      const prevState = envDoc.workflowState || applicant.status;
+      envDoc.workflowState = 'ENROLLED';
+      envDoc.statusHistory.push({
+        previousStatus: prevState,
+        newStatus: 'ENROLLED',
+        actor: approvedBy,
+        timestamp: new Date().toISOString(),
+        reason: 'Admission approved and student account provisioned',
+      });
       const updatedApplicant = await tx.applicant.update({
         where: { id: applicant.id },
         data: {
@@ -735,6 +757,7 @@ export class AdmissionService {
           approvedBy,
           studentId: student.id,
           enrolledUserId: user.id,
+          documents: envDoc as any,
         },
       });
 
@@ -758,6 +781,20 @@ export class AdmissionService {
       throw error;
     });
 
+    // Dispatch single-use activation link through email provider abstraction (never logs token)
+    const clientBase = (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, '');
+    const activationUrl = `${clientBase}/activate?token=${encodeURIComponent(rawActivationToken)}`;
+    let emailDelivery: any = { delivered: false, provider: 'not_required', message: 'Account activated with provided password.' };
+    if (!explicitStrongPassword) {
+      emailDelivery = await this.emailService.sendActivationEmail({
+        to: result.student.personalEmail || result.student.email,
+        name: result.student.name,
+        identifier: result.student.studentId,
+        activationUrl,
+        expiresAt: activationExpiresAt,
+      });
+    }
+
     return {
       success: true,
       message: `Applicant ${result.updatedApplicant.name} successfully admitted & enrolled!`,
@@ -775,8 +812,9 @@ export class AdmissionService {
         academicStatus: result.student.status,
         admissionBatch: result.admissionBatch,
         loginId: result.student.studentId,
-        initialPassword: initialPassword,
-        activationToken,
+        accountActivated: Boolean(explicitStrongPassword),
+        activationExpiresAt: explicitStrongPassword ? null : activationExpiresAt.toISOString(),
+        emailDelivery,
         status: 'ENROLLED',
         photo: result.passportPhotoUrl,
         photoUrl: result.passportPhotoUrl,
@@ -841,27 +879,289 @@ export class AdmissionService {
   }
 
   async getPublicProgrammes() {
-    try {
-      const rows = await this.prisma.programme.findMany({
-        where: { status: 'Active' },
-        orderBy: { code: 'asc' },
-      });
-      if (rows && rows.length > 0) return rows;
-      return FALLBACK_ADMISSION_PROGRAMMES;
-    } catch (err: any) {
-      this.logger.warn(`Database connection dropped during getPublicProgrammes (${err?.message}). Retrying once...`);
-      try {
-        await new Promise((r) => setTimeout(r, 600));
-        const retryRows = await this.prisma.programme.findMany({
-          where: { status: 'Active' },
-          orderBy: { code: 'asc' },
-        });
-        if (retryRows && retryRows.length > 0) return retryRows;
-      } catch (retryErr: any) {
-        this.logger.warn(`Retry failed, returning resilient fallback admission programmes: ${retryErr?.message}`);
-      }
-      return FALLBACK_ADMISSION_PROGRAMMES;
+    return this.prisma.programme.findMany({
+      where: { status: 'Active' },
+      orderBy: { code: 'asc' },
+    });
+  }
+
+  async getAdmissionFormOptions() {
+    const [departments, programmes, semesters, sections, academicYears] = await Promise.all([
+      this.prisma.department.findMany({ where: { status: 'Active' }, orderBy: { code: 'asc' } }),
+      this.prisma.programme.findMany({ where: { status: 'Active' }, orderBy: { code: 'asc' } }),
+      this.prisma.semester.findMany({ where: { status: 'Active' }, orderBy: { number: 'asc' } }),
+      this.prisma.section.findMany({ orderBy: [{ department: 'asc' }, { semester: 'asc' }, { section: 'asc' }] }),
+      this.prisma.academicYear.findMany({ orderBy: { year: 'desc' } }),
+    ]);
+    return { departments, programmes, semesters, sections, academicYears };
+  }
+
+  private assertValidTransition(current: AdmissionWorkflowState, next: AdmissionWorkflowState) {
+    if (!ALLOWED_TRANSITIONS[current]?.includes(next)) {
+      throw new BadRequestException(`Invalid admission status transition: ${current} -> ${next}.`);
     }
+  }
+
+  async saveDraftApplicant(data: any, actor: string) {
+    const name = String(data?.name || 'Untitled Draft').trim();
+    const email = String(data?.email || '').trim().toLowerCase();
+    const phone = String(data?.phone || '').trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new BadRequestException('A valid email is required to save an admission draft.');
+    }
+    const academicYear = String(data?.academicYear || '2026-27').trim();
+    const year = new Date().getFullYear();
+
+    let programme: any = null;
+    if (data?.programmeId) {
+      programme = await this.prisma.programme.findUnique({ where: { id: data.programmeId } });
+    }
+
+    const envelope = normalizeDocEnvelope({
+      list: Array.isArray(data?.documents) ? data.documents : [],
+      personalDetails: data?.personalDetails || null,
+      parentDetails: data?.parentDetails || null,
+      academicDetails: data?.academicDetails || null,
+      services: data?.services || null,
+      workflowState: 'DRAFT',
+      statusHistory: [{ previousStatus: null, newStatus: 'DRAFT', actor, timestamp: new Date().toISOString(), reason: 'Draft saved' }],
+    });
+
+    return this.prisma.$transaction(async (tx) => {
+      const applicationNo = await this.generateNextApplicationNo(tx, year);
+      return tx.applicant.create({
+        data: {
+          applicationNo,
+          name,
+          email,
+          phone: phone || 'PENDING',
+          gender: data?.gender || 'Not Specified',
+          dob: data?.dob || null,
+          category: data?.category || 'General',
+          programmeId: programme?.id || null,
+          programmeName: programme?.name || String(data?.programmeName || 'Pending Selection'),
+          academicYear,
+          tenthMarks: data?.tenthMarks !== undefined && data?.tenthMarks !== '' ? Number(data.tenthMarks) : null,
+          twelfthMarks: data?.twelfthMarks !== undefined && data?.twelfthMarks !== '' ? Number(data.twelfthMarks) : null,
+          entranceExam: data?.entranceExam || null,
+          entranceRank: data?.entranceRank !== undefined && data?.entranceRank !== '' ? Number(data.entranceRank) : null,
+          documents: envelope as any,
+          status: ApplicantStatus.APPLIED,
+        },
+        include: { programme: true },
+      });
+    });
+  }
+
+  async transitionWorkflowState(
+    id: string,
+    targetState: AdmissionWorkflowState,
+    actor: string,
+    reason?: string,
+  ) {
+    const applicant = await this.getApplicantById(id);
+    const envelope = normalizeDocEnvelope(applicant.documents);
+    const currentState: AdmissionWorkflowState =
+      applicant.status === ApplicantStatus.ENROLLED
+        ? 'ENROLLED'
+        : applicant.status === ApplicantStatus.REJECTED
+        ? 'REJECTED'
+        : applicant.status === ApplicantStatus.VERIFIED && envelope.workflowState !== 'CORRECTION_REQUIRED'
+        ? 'VERIFIED'
+        : envelope.workflowState;
+
+    this.assertValidTransition(currentState, targetState);
+
+    if ((targetState === 'CORRECTION_REQUIRED' || targetState === 'REJECTED') && !String(reason || '').trim()) {
+      throw new BadRequestException(`A reason is required when moving to ${targetState}.`);
+    }
+
+    envelope.workflowState = targetState;
+    envelope.statusHistory.push({
+      previousStatus: currentState,
+      newStatus: targetState,
+      actor,
+      timestamp: new Date().toISOString(),
+      reason: reason ? String(reason).trim() : null,
+    });
+
+    const dbStatus: ApplicantStatus =
+      targetState === 'VERIFIED'
+        ? ApplicantStatus.VERIFIED
+        : targetState === 'APPROVED'
+        ? ApplicantStatus.APPROVED
+        : targetState === 'REJECTED'
+        ? ApplicantStatus.REJECTED
+        : targetState === 'ENROLLED'
+        ? ApplicantStatus.ENROLLED
+        : ApplicantStatus.APPLIED;
+
+    return this.prisma.applicant.update({
+      where: { id },
+      data: {
+        status: dbStatus,
+        ...(targetState === 'VERIFIED' ? { verifiedBy: actor } : {}),
+        ...(targetState === 'REJECTED' ? { rejectionReason: String(reason).trim(), approvedBy: actor } : {}),
+        documents: envelope as any,
+      },
+      include: { programme: true },
+    });
+  }
+
+  async uploadApplicantDocument(
+    applicantId: string,
+    body: { docType: string; fileName: string; mimeType: string; dataUrl: string },
+    actor: string,
+  ) {
+    const applicant = await this.getApplicantById(applicantId);
+    const category = mapCategoryFromDocType(body.docType);
+    const saved = this.storage.saveValidatedBase64({
+      namespace: `admission_${applicant.id}`,
+      category,
+      originalName: body.fileName,
+      mimeType: body.mimeType,
+      dataUrlOrBase64: body.dataUrl,
+    });
+
+    const envelope = normalizeDocEnvelope(applicant.documents);
+    const docId = `doc_${crypto.randomBytes(8).toString('hex')}`;
+    const entry = {
+      id: docId,
+      docType: String(body.docType || 'other').trim(),
+      fileName: saved.originalName,
+      storageKey: saved.storageKey,
+      mimeType: saved.mimeType,
+      sizeBytes: saved.sizeBytes,
+      sha256: saved.sha256,
+      status: 'PENDING_VERIFICATION',
+      rejectionReason: null,
+      uploadedBy: actor,
+      uploadedAt: new Date().toISOString(),
+    };
+
+    // Replace existing document of same docType if resubmitted
+    const filtered = envelope.list.filter((d: any) => String(d?.docType || '').toLowerCase() !== entry.docType.toLowerCase());
+    filtered.push(entry);
+    envelope.list = filtered;
+
+    await this.prisma.applicant.update({
+      where: { id: applicantId },
+      data: { documents: envelope as any },
+    });
+
+    return entry;
+  }
+
+  async getApplicantDocumentPreview(applicantId: string, docId: string) {
+    const applicant = await this.getApplicantById(applicantId);
+    const envelope = normalizeDocEnvelope(applicant.documents);
+    const doc = envelope.list.find((d: any) => d?.id === docId);
+    if (!doc || !doc.storageKey) {
+      throw new NotFoundException('Requested admission document not found.');
+    }
+    const buffer = this.storage.readPrivateFile(doc.storageKey);
+    return {
+      fileName: doc.fileName || 'document',
+      mimeType: doc.mimeType || 'application/octet-stream',
+      buffer,
+    };
+  }
+
+  async verifyApplicantDocument(
+    applicantId: string,
+    docId: string,
+    decision: 'VERIFIED' | 'REJECTED',
+    reason: string | undefined,
+    actor: string,
+  ) {
+    if (decision === 'REJECTED' && !String(reason || '').trim()) {
+      throw new BadRequestException('A rejection reason is required when rejecting a document.');
+    }
+    const applicant = await this.getApplicantById(applicantId);
+    const envelope = normalizeDocEnvelope(applicant.documents);
+    const idx = envelope.list.findIndex((d: any) => d?.id === docId);
+    if (idx === -1) throw new NotFoundException('Admission document not found.');
+
+    envelope.list[idx] = {
+      ...envelope.list[idx],
+      status: decision,
+      rejectionReason: decision === 'REJECTED' ? String(reason).trim() : null,
+      verifiedBy: actor,
+      verifiedAt: new Date().toISOString(),
+    };
+    if (decision === 'REJECTED') {
+      envelope.workflowState = 'CORRECTION_REQUIRED';
+      envelope.statusHistory.push({
+        previousStatus: applicant.status,
+        newStatus: 'CORRECTION_REQUIRED',
+        actor,
+        timestamp: new Date().toISOString(),
+        reason: `Document ${envelope.list[idx].docType} rejected: ${String(reason).trim()}`,
+      });
+    }
+
+    await this.prisma.applicant.update({
+      where: { id: applicantId },
+      data: { documents: envelope as any },
+    });
+    return envelope.list[idx];
+  }
+
+  async resendActivationLink(applicantId: string, actor: string) {
+    const applicant = await this.getApplicantById(applicantId);
+    if (!applicant.enrolledUserId) {
+      throw new BadRequestException('This applicant does not yet have a student user account.');
+    }
+    const user = await this.prisma.user.findUnique({ where: { id: applicant.enrolledUserId } });
+    if (!user) throw new NotFoundException('Linked student user account not found.');
+    if (user.isActivated) {
+      throw new BadRequestException('Student account is already activated.');
+    }
+    if (!user.isActive) {
+      throw new BadRequestException('Student account is deactivated. Reactivate before resending activation.');
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashToken(rawToken);
+    const expiresAt = new Date(Date.now() + getActivationTtlHours() * 60 * 60 * 1000);
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { activationToken: tokenHash, tokenExpiresAt: expiresAt },
+    });
+
+    const clientBase = (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, '');
+    const activationUrl = `${clientBase}/activate?token=${encodeURIComponent(rawToken)}`;
+    const delivery = await this.emailService.sendActivationEmail({
+      to: applicant.email || user.email,
+      name: user.name,
+      identifier: user.identifier,
+      activationUrl,
+      expiresAt,
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        user: actor,
+        role: 'ADMISSIONS',
+        action: 'Resend Student Activation Link',
+        target: user.identifier,
+        changedAt: new Date().toISOString(),
+        reason: `Activation link regenerated (expires ${expiresAt.toISOString()})`,
+      },
+    });
+
+    return { success: true, identifier: user.identifier, expiresAt: expiresAt.toISOString(), emailDelivery: delivery };
+  }
+
+  async exportApplicantsCsv(query?: { status?: string; programmeId?: string; academicYear?: string }): Promise<string> {
+    const rows = await this.getApplicants(query);
+    const header = ['Application No', 'Name', 'Email', 'Phone', 'Programme', 'Academic Year', 'Status', 'Verified By', 'Approved By', 'Created At'];
+    const lines = [header.map(csvCell).join(',')];
+    for (const r of rows) {
+      lines.push([r.applicationNo, r.name, r.email, r.phone, r.programmeName, r.academicYear, r.status, r.verifiedBy || '', r.approvedBy || '', r.createdAt.toISOString()].map(csvCell).join(','));
+    }
+    return lines.join('\n');
   }
 
   async updateApplicant(id: string, data: any, updatedBy?: string) {
@@ -884,7 +1184,21 @@ export class AdmissionService {
     if (data.twelfthMarks !== undefined) applicantUpdates.twelfthMarks = data.twelfthMarks === '' ? null : Number(data.twelfthMarks);
     if (data.entranceExam !== undefined) applicantUpdates.entranceExam = data.entranceExam ? String(data.entranceExam).trim() : null;
     if (data.entranceRank !== undefined) applicantUpdates.entranceRank = data.entranceRank === '' ? null : Number(data.entranceRank);
-    if (data.documents !== undefined) applicantUpdates.documents = data.documents;
+    if (data.documents !== undefined) {
+      // Preserve existing workflowState & statusHistory so document edits can NEVER overwrite audit trail
+      const existingEnv = normalizeDocEnvelope(existing.documents);
+      const incoming = data.documents;
+      if (Array.isArray(incoming)) {
+        existingEnv.list = incoming;
+      } else if (incoming && typeof incoming === 'object') {
+        if (Array.isArray(incoming.list)) existingEnv.list = incoming.list;
+        if (incoming.personalDetails !== undefined) existingEnv.personalDetails = incoming.personalDetails;
+        if (incoming.parentDetails !== undefined) existingEnv.parentDetails = incoming.parentDetails;
+        if (incoming.academicDetails !== undefined) existingEnv.academicDetails = incoming.academicDetails;
+        if (incoming.services !== undefined) existingEnv.services = incoming.services;
+      }
+      applicantUpdates.documents = existingEnv as any;
+    }
 
     const updatedApplicant = await this.prisma.applicant.update({
       where: { id },

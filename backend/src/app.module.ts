@@ -1,5 +1,9 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { JwtAuthGuard } from './auth/jwt-auth.guard';
+import { RolesGuard } from './auth/roles.guard';
+import { PermissionsGuard } from './auth/permissions.guard';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { StudentsModule } from './students/students.module';
@@ -30,6 +34,7 @@ import { TransportModule } from './transport/transport.module';
 import { ClassNotesModule } from './class-notes/class-notes.module';
 import { SecurityModule } from './security/security.module';
 import { LaboratoryModule } from './laboratory/laboratory.module';
+import { AttendanceModule } from './attendance/attendance.module';
 import { AppController } from './app.controller';
 
 import * as path from 'path';
@@ -75,7 +80,17 @@ import * as path from 'path';
     ClassNotesModule,
     SecurityModule,
     LaboratoryModule,
+    AttendanceModule,
   ],
   controllers: [AppController],
+  providers: [
+    // Deny-by-default global authorization pipeline:
+    // 1) JWT authentication (401 unless explicitly marked @Public())
+    // 2) Role-based access check (403 on @Roles(...) mismatch)
+    // 3) Permission-based access check (403 on @Permissions(...) mismatch)
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
+  ],
 })
 export class AppModule { }

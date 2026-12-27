@@ -9,14 +9,17 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
 import { PrincipalService } from './principal.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { normalizeRole } from '../rbac/rbac';
 
 @ApiTags('Principal / Director Command Center')
 @Controller('principal')
 @UseGuards(JwtAuthGuard)
+@Roles(Role.PRINCIPAL, Role.SUPER_ADMIN)
 @ApiBearerAuth()
 export class PrincipalController {
   constructor(private readonly principalService: PrincipalService) {}

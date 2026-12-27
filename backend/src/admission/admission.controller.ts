@@ -1,5 +1,7 @@
-import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, Query, Res, UseGuards, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiParam, ApiQuery } from '@nestjs/swagger';
+import { Response } from 'express';
+import { Role } from '@prisma/client';
 import { AdmissionService } from './admission.service';
 import { CreateApplicantDto } from './dto/create-applicant.dto';
 import { UpdateApplicantDto } from './dto/update-applicant.dto';
@@ -7,7 +9,11 @@ import { RejectApplicantDto } from './dto/reject-applicant.dto';
 import { ApproveApplicantDto } from './dto/approve-applicant.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
-import { normalizeRole } from '../rbac/rbac';
+import { Public } from '../auth/public.decorator';
+import { Permissions } from '../auth/permissions.decorator';
+import { Roles } from '../auth/roles.decorator';
+
+const ADMISSION_STAFF_ROLES = [Role.ADMISSIONS, Role.ADMIN, Role.PRINCIPAL, Role.MANAGEMENT, Role.SUPER_ADMIN] as const;
 
 @ApiTags('Admissions & Intake')
 @Controller('admission')
@@ -15,13 +21,13 @@ export class AdmissionController {
   constructor(private readonly admissionService: AdmissionService) {}
 
   // ==========================================
-  // PUBLIC APPLICANT ENDPOINTS (No Login Required)
+  // PUBLIC APPLICANT ENDPOINTS
   // ==========================================
 
+  @Public()
   @Post('apply')
   @ApiOperation({ summary: 'Public candidate self-registration admission portal' })
   @ApiResponse({ status: 201, description: 'Application submitted successfully with tracking number' })
-  @ApiResponse({ status: 400, description: 'Validation failed on eligibility or missing fields' })
   async publicApply(@Body() body: CreateApplicantDto) {
     const applicant = await this.admissionService.createApplicant(body);
     return {
@@ -31,59 +37,76 @@ export class AdmissionController {
     };
   }
 
+  @Public()
   @Get('track/:applicationNo')
   @ApiOperation({ summary: 'Track real-time application status and clearance dossier' })
-  @ApiParam({ name: 'applicationNo', example: 'APP-2026-0001', description: 'Application Reference Number' })
-  @ApiResponse({ status: 200, description: 'Applicant dossier and admission progress returned' })
-  @ApiResponse({ status: 404, description: 'Application number not found' })
+  @ApiParam({ name: 'applicationNo', example: 'APP-2026-0001' })
   async trackApplication(@Param('applicationNo') applicationNo: string) {
     const data = await this.admissionService.trackApplicant(applicationNo);
-    return {
-      success: true,
-      data,
-    };
+    return { success: true, data };
   }
 
+  @Public()
   @Get('programmes')
-  @ApiOperation({ summary: 'Public list of active institutional academic programmes' })
-  @ApiResponse({ status: 200, description: 'List of active programmes with fees and intake' })
+  @ApiOperation({ summary: 'Public list of active institutional academic programmes (DB-backed)' })
   async getPublicProgrammes() {
     const programmes = await this.admissionService.getPublicProgrammes();
-    return {
-      success: true,
-      data: programmes,
-    };
+    return { success: true, data: programmes };
   }
 
   // ==========================================
   // PROTECTED ADMISSIONS DIRECTORATE ENDPOINTS
   // ==========================================
 
+  @Get('meta/options')
+  @UseGuards(JwtAuthGuard)
+  @Roles(...ADMISSION_STAFF_ROLES, Role.HOD)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get DB-backed departments, programmes, semesters, sections, and academic years' })
+  async getFormOptions() {
+    const data = await this.admissionService.getAdmissionFormOptions();
+    return { success: true, data };
+  }
+
   @Get('stats')
   @UseGuards(JwtAuthGuard)
+  @Roles(...ADMISSION_STAFF_ROLES)
+  @Permissions('admission.read')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get admission pipeline statistics and conversion rate' })
-  @ApiResponse({ status: 200, description: 'Intake counts, gender ratio, and capacity statistics' })
-  async getAdmissionStats(@CurrentUser() user: any) {
-    const role = normalizeRole(user?.role || '');
-    if (role === 'student') {
-      throw new ForbiddenException('Access denied to admission statistics.');
-    }
+  async getAdmissionStats() {
     const data = await this.admissionService.getAdmissionStats();
     return { success: true, data };
   }
 
+  @Get('export')
+  @UseGuards(JwtAuthGuard)
+  @Roles(...ADMISSION_STAFF_ROLES)
+  @Permissions('admission.read')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Export authorized admission records as CSV' })
+  async exportApplicants(
+    @Query('status') status: string | undefined,
+    @Query('programmeId') programmeId: string | undefined,
+    @Query('academicYear') academicYear: string | undefined,
+    @Res() res: Response,
+  ) {
+    const csv = await this.admissionService.exportApplicantsCsv({ status, programmeId, academicYear });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="admissions_export.csv"');
+    return res.status(200).send(csv);
+  }
+
   @Get('applicants')
   @UseGuards(JwtAuthGuard)
+  @Roles(...ADMISSION_STAFF_ROLES, Role.HOD)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Search and filter applicants by status, programme, or term' })
-  @ApiQuery({ name: 'search', required: false, description: 'Search by candidate name, application No, phone, email' })
-  @ApiQuery({ name: 'status', required: false, description: 'Filter by ApplicantStatus (SUBMITTED, UNDER_REVIEW, VERIFIED, ENROLLED, etc.)' })
-  @ApiQuery({ name: 'programmeId', required: false, description: 'Filter by Programme ID' })
-  @ApiQuery({ name: 'academicYear', required: false, description: 'Filter by academic year (e.g. 2026-27)' })
-  @ApiResponse({ status: 200, description: 'List of applicants matching filter criteria' })
+  @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'programmeId', required: false })
+  @ApiQuery({ name: 'academicYear', required: false })
   async getApplicants(
-    @CurrentUser() user: any,
     @Query('search') search?: string,
     @Query('status') status?: string,
     @Query('programmeId') programmeId?: string,
@@ -95,26 +118,31 @@ export class AdmissionController {
 
   @Get('applicants/:id')
   @UseGuards(JwtAuthGuard)
+  @Roles(...ADMISSION_STAFF_ROLES, Role.HOD)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get single applicant details' })
-  @ApiParam({ name: 'id', description: 'Applicant internal CUID' })
-  @ApiResponse({ status: 200, description: 'Full applicant record and uploaded certificates' })
-  async getApplicantById(@CurrentUser() user: any, @Param('id') id: string) {
+  async getApplicantById(@Param('id') id: string) {
     const data = await this.admissionService.getApplicantById(id);
     return { success: true, data };
   }
 
+  @Post('applicants/draft')
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMISSIONS, Role.ADMIN, Role.SUPER_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Save admission application draft' })
+  async saveDraft(@CurrentUser() user: any, @Body() body: any) {
+    const actor = `${user.name || user.identifier} (${user.role})`;
+    const data = await this.admissionService.saveDraftApplicant(body, actor);
+    return { success: true, message: `Draft ${data.applicationNo} saved.`, data };
+  }
+
   @Post('applicants')
   @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMISSIONS, Role.ADMIN, Role.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Register a new applicant into admission system' })
-  @ApiResponse({ status: 201, description: 'Applicant profile created in registry' })
-  async createApplicant(@CurrentUser() user: any, @Body() body: CreateApplicantDto) {
-    const role = normalizeRole(user?.role || '');
-    if (role === 'student' && user?.identifier !== 'ADM-OFF-01') {
-      throw new ForbiddenException('Only Admissions or Administrative staff can register applicants.');
-    }
-
+  async createApplicant(@Body() body: CreateApplicantDto) {
     const applicant = await this.admissionService.createApplicant(body);
     return {
       success: true,
@@ -125,21 +153,15 @@ export class AdmissionController {
 
   @Patch('applicants/:id')
   @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMISSIONS, Role.ADMIN, Role.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update student admission details' })
-  @ApiParam({ name: 'id', description: 'Applicant internal CUID' })
-  @ApiResponse({ status: 200, description: 'Student details updated successfully' })
   async updateApplicant(
     @CurrentUser() user: any,
     @Param('id') id: string,
     @Body() body: UpdateApplicantDto,
   ) {
-    const role = normalizeRole(user?.role || '');
-    if (role === 'student' && user?.identifier !== 'ADM-OFF-01') {
-      throw new ForbiddenException('Access denied. Updating student admission details requires administrative clearance.');
-    }
-
-    const updaterName = user?.name ? `${user.name} (${user.role || 'Admissions'})` : 'Ms. Sasmita Mohapatra (Admissions)';
+    const updaterName = `${user.name || user.identifier} (${user.role})`;
     const updated = await this.admissionService.updateApplicant(id, body, updaterName);
     return {
       success: true,
@@ -148,19 +170,90 @@ export class AdmissionController {
     };
   }
 
+  @Post('applicants/:id/submit')
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMISSIONS, Role.ADMIN, Role.SUPER_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Submit draft or corrected application' })
+  async submitApplication(@CurrentUser() user: any, @Param('id') id: string) {
+    const actor = `${user.name || user.identifier} (${user.role})`;
+    const data = await this.admissionService.transitionWorkflowState(id, 'SUBMITTED', actor, 'Application submitted');
+    return { success: true, data };
+  }
+
+  @Patch('applicants/:id/review')
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMISSIONS, Role.ADMIN, Role.SUPER_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Move application into UNDER_REVIEW state' })
+  async markUnderReview(@CurrentUser() user: any, @Param('id') id: string) {
+    const actor = `${user.name || user.identifier} (${user.role})`;
+    const data = await this.admissionService.transitionWorkflowState(id, 'UNDER_REVIEW', actor, 'Application under review');
+    return { success: true, data };
+  }
+
+  @Post('applicants/:id/request-correction')
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMISSIONS, Role.ADMIN, Role.SUPER_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Request corrections from applicant with reason' })
+  async requestCorrection(@CurrentUser() user: any, @Param('id') id: string, @Body() body: { reason: string }) {
+    const actor = `${user.name || user.identifier} (${user.role})`;
+    const data = await this.admissionService.transitionWorkflowState(id, 'CORRECTION_REQUIRED', actor, body?.reason);
+    return { success: true, data };
+  }
+
+  @Post('applicants/:id/documents')
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMISSIONS, Role.ADMIN, Role.SUPER_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Upload validated admission document to private storage' })
+  async uploadDocument(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Body() body: { docType: string; fileName: string; mimeType: string; dataUrl: string },
+  ) {
+    const actor = `${user.name || user.identifier} (${user.role})`;
+    const data = await this.admissionService.uploadApplicantDocument(id, body, actor);
+    return { success: true, message: 'Document uploaded securely.', data };
+  }
+
+  @Get('applicants/:id/documents/:docId/preview')
+  @UseGuards(JwtAuthGuard)
+  @Roles(...ADMISSION_STAFF_ROLES, Role.HOD)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Authorized private preview/download of admission document' })
+  async previewDocument(@Param('id') id: string, @Param('docId') docId: string, @Res() res: Response) {
+    const file = await this.admissionService.getApplicantDocumentPreview(id, docId);
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('Content-Disposition', `inline; filename="${file.fileName.replace(/"/g, '')}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.status(200).send(file.buffer);
+  }
+
+  @Patch('applicants/:id/documents/:docId/verify')
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMISSIONS, Role.ADMIN, Role.SUPER_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Verify or reject individual admission document' })
+  async verifyDocument(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Param('docId') docId: string,
+    @Body() body: { decision: 'VERIFIED' | 'REJECTED'; reason?: string },
+  ) {
+    const actor = `${user.name || user.identifier} (${user.role})`;
+    const data = await this.admissionService.verifyApplicantDocument(id, docId, body.decision, body.reason, actor);
+    return { success: true, data };
+  }
+
   @Patch('applicants/:id/verify')
   @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMISSIONS, Role.ADMIN, Role.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Verify applicant academic documents and eligibility' })
-  @ApiParam({ name: 'id', description: 'Applicant internal CUID' })
-  @ApiResponse({ status: 200, description: 'Applicant verified and marked ready for admission' })
   async verifyApplicant(@CurrentUser() user: any, @Param('id') id: string) {
-    const role = normalizeRole(user?.role || '');
-    if (role === 'student' && user?.identifier !== 'ADM-OFF-01') {
-      throw new ForbiddenException('Only Admissions staff can verify applicants.');
-    }
-
-    const verifierName = user?.name ? `${user.name} (${user.role || 'Admissions'})` : 'Ms. Sasmita Mohapatra (Admissions)';
+    const verifierName = `${user.name || user.identifier} (${user.role})`;
     const updated = await this.admissionService.verifyApplicant(id, verifierName);
     return {
       success: true,
@@ -171,12 +264,11 @@ export class AdmissionController {
 
   @Post('applicants/:id/reject')
   @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMISSIONS, Role.ADMIN, Role.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Reject an application with documented rationale' })
-  @ApiParam({ name: 'id', description: 'Applicant internal CUID' })
-  @ApiResponse({ status: 200, description: 'Application marked as rejected' })
   async rejectApplicant(@CurrentUser() user: any, @Param('id') id: string, @Body() body: RejectApplicantDto) {
-    const reviewerName = user?.name ? `${user.name} (${user.role || 'Admissions'})` : 'Ms. Sasmita Mohapatra (Admissions)';
+    const reviewerName = `${user.name || user.identifier} (${user.role})`;
     const updated = await this.admissionService.rejectApplicant(id, body?.reason, reviewerName);
     return {
       success: true,
@@ -187,18 +279,21 @@ export class AdmissionController {
 
   @Post('applicants/:id/approve')
   @UseGuards(JwtAuthGuard)
+  @Roles(...ADMISSION_STAFF_ROLES)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Approve admission and provision student account, enrollment and credentials' })
-  @ApiParam({ name: 'id', description: 'Applicant internal CUID' })
-  @ApiResponse({ status: 200, description: 'Student account provisioned, official ID and credentials issued' })
+  @ApiOperation({ summary: 'Approve admission and provision student account, enrollment and activation token' })
   async approveAndEnroll(@CurrentUser() user: any, @Param('id') id: string, @Body() body?: ApproveApplicantDto) {
-    const role = normalizeRole(user?.role || '');
-    const allowed = ['super_admin', 'admin', 'admissions', 'principal', 'management'];
-    if (!allowed.includes(role) && user?.identifier !== 'ADM-OFF-01') {
-      throw new ForbiddenException('Access denied. Only Admissions Head, CAO or Super Admin can finalize enrollment.');
-    }
-
-    const approverName = user?.name ? `${user.name} (${user.role || 'Admissions'})` : 'Ms. Sasmita Mohapatra (Admissions)';
+    const approverName = `${user.name || user.identifier} (${user.role})`;
     return this.admissionService.approveAndEnroll(id, approverName, body?.password);
+  }
+
+  @Post('applicants/:id/resend-activation')
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMISSIONS, Role.ADMIN, Role.SUPER_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Regenerate and resend single-use student activation link' })
+  async resendActivation(@CurrentUser() user: any, @Param('id') id: string) {
+    const actor = `${user.name || user.identifier} (${user.role})`;
+    return this.admissionService.resendActivationLink(id, actor);
   }
 }

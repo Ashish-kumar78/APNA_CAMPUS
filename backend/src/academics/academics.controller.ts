@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, UseGuards, ForbiddenException, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AcademicsService } from './academics.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -9,6 +9,230 @@ import { normalizeRole } from '../rbac/rbac';
 @Controller('academics')
 export class AcademicsController {
   constructor(private readonly academicsService: AcademicsService) {}
+
+  @Get('dashboard')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get real aggregate academic structure dashboard KPIs' })
+  async getAcademicDashboard() {
+    const data = await this.academicsService.getAcademicDashboard();
+    return { success: true, data };
+  }
+
+  @Get('history')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get academic structure & promotion audit history' })
+  async getAcademicHistory() {
+    const data = await this.academicsService.getAcademicHistory();
+    return { success: true, data };
+  }
+
+  @Patch('academic-years/:id/activate')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Activate academic session (preserves historical sessions)' })
+  async activateAcademicYear(@CurrentUser() user: any, @Param('id') id: string) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin') {
+      throw new ForbiddenException('Access denied.');
+    }
+    const data = await this.academicsService.activateAcademicYear(id, user.name || user.identifier);
+    return { success: true, message: `Session ${data.year} activated.`, data };
+  }
+
+  @Post('semesters')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Create semester definition' })
+  async createSemester(@CurrentUser() user: any, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.createSemester(body);
+    return { success: true, data };
+  }
+
+  @Put('semesters/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update semester definition' })
+  async updateSemester(@CurrentUser() user: any, @Param('id') id: string, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.updateSemester(id, body);
+    return { success: true, data };
+  }
+
+  @Post('sections')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Create academic section' })
+  async createSection(@CurrentUser() user: any, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin' && role !== 'hod') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.createSection(body);
+    return { success: true, data };
+  }
+
+  @Put('sections/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update academic section or class advisor' })
+  async updateSection(@CurrentUser() user: any, @Param('id') id: string, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin' && role !== 'hod') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.updateSection(id, body);
+    return { success: true, data };
+  }
+
+  @Get('subjects/export')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Export subject catalogue as CSV' })
+  async exportSubjectsCsv(@Query('department') department?: string, @Query('semester') semester?: string) {
+    const csv = await this.academicsService.exportSubjectsCsv(department, semester);
+    return { success: true, fileName: `subjects-${new Date().toISOString().slice(0, 10)}.csv`, csv };
+  }
+
+  @Post('enrollments')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Enroll student in academic semester & section (duplicate-safe)' })
+  async createEnrollment(@CurrentUser() user: any, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin' && role !== 'hod') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.createEnrollmentRecord(body);
+    return { success: true, data };
+  }
+
+  @Post('progression/preview')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Preview semester promotion candidates without modifying records' })
+  async previewPromotion(@CurrentUser() user: any, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin' && role !== 'hod') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.previewSemesterPromotion(body);
+    return { success: true, data };
+  }
+
+  // ==========================================
+  // PHASE 1.3B — BRANCHES, ADMISSION BATCHES & CURRICULUM VERSIONING
+  // ==========================================
+  @Get('branches')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async getBranches(@Query('departmentCode') departmentCode?: string) {
+    const data = await this.academicsService.getBranches(departmentCode);
+    return { success: true, count: data.length, data };
+  }
+
+  @Post('branches')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async createBranch(@CurrentUser() user: any, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.createBranch(body);
+    return { success: true, data };
+  }
+
+  @Put('branches/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async updateBranch(@CurrentUser() user: any, @Param('id') id: string, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.updateBranch(id, body);
+    return { success: true, data };
+  }
+
+  @Get('batches')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async getAdmissionBatches(@Query('branchId') branchId?: string, @Query('programmeId') programmeId?: string) {
+    const data = await this.academicsService.getAdmissionBatches({ branchId, programmeId });
+    return { success: true, count: data.length, data };
+  }
+
+  @Post('batches')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async createAdmissionBatch(@CurrentUser() user: any, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.createAdmissionBatch(body);
+    return { success: true, data };
+  }
+
+  @Put('batches/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async updateAdmissionBatch(@CurrentUser() user: any, @Param('id') id: string, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.updateAdmissionBatch(id, body);
+    return { success: true, data };
+  }
+
+  @Get('curricula')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async getCurricula() {
+    const data = await this.academicsService.getCurricula();
+    return { success: true, count: data.length, data };
+  }
+
+  @Post('curricula')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async createCurriculum(@CurrentUser() user: any, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.createCurriculum(body);
+    return { success: true, data };
+  }
+
+  @Post('curricula/:id/versions')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async createCurriculumVersion(@CurrentUser() user: any, @Param('id') id: string, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.createCurriculumVersion(id, body);
+    return { success: true, data };
+  }
+
+  @Post('curriculum-versions/:id/subjects')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async addCurriculumSubject(@CurrentUser() user: any, @Param('id') id: string, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.addCurriculumSubject(id, body);
+    return { success: true, data };
+  }
+
+  @Patch('curriculum-versions/:id/status')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async transitionCurriculumVersionStatus(@CurrentUser() user: any, @Param('id') id: string, @Body() body: { status: string }) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.transitionCurriculumVersionStatus(id, body?.status, user.name || user.identifier);
+    return { success: true, data };
+  }
+
+  @Post('curriculum-versions/:id/duplicate')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  async duplicateCurriculumVersion(@CurrentUser() user: any, @Param('id') id: string, @Body() body: { versionLabel: string; regulationYear?: number }) {
+    const role = normalizeRole(user.role);
+    if (role !== 'super_admin' && role !== 'admin') throw new ForbiddenException('Access denied.');
+    const data = await this.academicsService.duplicateCurriculumVersion(id, body?.versionLabel, body?.regulationYear);
+    return { success: true, data };
+  }
 
   @Get('departments')
   @ApiOperation({ summary: 'Get all college departments' })
@@ -243,7 +467,7 @@ export class AcademicsController {
     if (role !== 'super_admin' && role !== 'admin' && role !== 'hod') {
       throw new ForbiddenException('Access denied. Only Academic Administrators can execute semester progression.');
     }
-    const result = await this.academicsService.promoteStudentSemester(body);
+    const result = await this.academicsService.promoteStudentSemester(body, user.name || user.identifier);
     return { success: true, message: `Student promoted to ${body.targetSemester} successfully!`, data: result };
   }
 

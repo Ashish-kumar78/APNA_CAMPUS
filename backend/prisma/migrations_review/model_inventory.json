@@ -1,0 +1,2303 @@
+[
+  {
+    "model": "User",
+    "table": "User",
+    "migrated": true,
+    "outgoingRelations": 8,
+    "incomingRelations": 18,
+    "isolated": false,
+    "uniques": 5,
+    "indexes": 2,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "designation",
+      "activationToken"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "DocumentRecord",
+    "table": "DocumentRecord",
+    "migrated": false,
+    "outgoingRelations": 2,
+    "incomingRelations": 5,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 3,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "category",
+      "relatedEntityType",
+      "relatedEntityId"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "DocumentVersion",
+    "table": "DocumentVersion",
+    "migrated": false,
+    "outgoingRelations": 2,
+    "incomingRelations": 1,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 1,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "DocumentAuditEntry",
+    "table": "DocumentAuditEntry",
+    "migrated": false,
+    "outgoingRelations": 2,
+    "incomingRelations": 1,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "previousStatus",
+      "newStatus"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "ApprovalWorkflow",
+    "table": "ApprovalWorkflow",
+    "migrated": false,
+    "outgoingRelations": 2,
+    "incomingRelations": 2,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 2,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 1
+  },
+  {
+    "model": "ApprovalWorkflowEvent",
+    "table": "ApprovalWorkflowEvent",
+    "migrated": false,
+    "outgoingRelations": 2,
+    "incomingRelations": 1,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "Student",
+    "table": "Student",
+    "migrated": true,
+    "outgoingRelations": 2,
+    "incomingRelations": 13,
+    "isolated": false,
+    "uniques": 4,
+    "indexes": 2,
+    "cascades": 0,
+    "floats": [
+      "cgpa",
+      "walletBalance"
+    ],
+    "stringDates": [
+      "dob",
+      "category",
+      "status"
+    ],
+    "stringDefaults": 17
+  },
+  {
+    "model": "Guardian",
+    "table": "Guardian",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "relationship"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "Address",
+    "table": "Address",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "state"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "Document",
+    "table": "Document",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "category",
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "Faculty",
+    "table": "Faculty",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 2,
+    "isolated": false,
+    "uniques": 3,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "designation",
+      "status"
+    ],
+    "stringDefaults": 3
+  },
+  {
+    "model": "Hod",
+    "table": "Hod",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 3,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "qualification",
+      "status"
+    ],
+    "stringDefaults": 5
+  },
+  {
+    "model": "Department",
+    "table": "Department",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "Semester",
+    "table": "Semester",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "Section",
+    "table": "Section",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "classRepresentative",
+      "facultyCoordinator"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "Subject",
+    "table": "Subject",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 4
+  },
+  {
+    "model": "MarkingScheme",
+    "table": "MarkingScheme",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "weightage"
+    ],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "AssessmentMark",
+    "table": "AssessmentMark",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 1,
+    "floats": [
+      "totalMarks",
+      "finalWeightage"
+    ],
+    "stringDates": [],
+    "stringDefaults": 2
+  },
+  {
+    "model": "ApprovalQueue",
+    "table": "ApprovalQueue",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "submittedDate",
+      "status",
+      "reviewedAt"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "AuditLog",
+    "table": "AuditLog",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 3,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status",
+      "changedAt"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "AttendanceRecord",
+    "table": "AttendanceRecord",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 1,
+    "floats": [
+      "percentage"
+    ],
+    "stringDates": [],
+    "stringDefaults": 1
+  },
+  {
+    "model": "BiometricLog",
+    "table": "BiometricLog",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "date",
+      "time",
+      "status"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "FeeStructure",
+    "table": "FeeStructure",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "tuitionFee",
+      "developmentFee",
+      "labLibraryFee",
+      "examinationFee",
+      "hostelMessFee",
+      "total"
+    ],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "FeeTransaction",
+    "table": "FeeTransaction",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "amount",
+      "dueAmount"
+    ],
+    "stringDates": [
+      "date",
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "Scholarship",
+    "table": "Scholarship",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "Hostel",
+    "table": "Hostel",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "HostelRoom",
+    "table": "HostelRoom",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "HostelComplaint",
+    "table": "HostelComplaint",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 7,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "category",
+      "location",
+      "predictedCategory",
+      "attachmentUrl",
+      "status",
+      "filedDate",
+      "escalationReason",
+      "reopenAttachmentUrl",
+      "preferredTime",
+      "studentVerificationResult"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "HostelVisitor",
+    "table": "HostelVisitor",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 3,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "relation",
+      "inTime",
+      "outTime",
+      "verificationCode",
+      "verificationCodeHash",
+      "visitDate",
+      "status",
+      "gateNumber",
+      "hostApprovalStatus"
+    ],
+    "stringDefaults": 6
+  },
+  {
+    "model": "CampusGateMovement",
+    "table": "campus_gate_movements",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 2,
+    "indexes": 6,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "gateName",
+      "decisionStatus",
+      "status",
+      "lateDuration"
+    ],
+    "stringDefaults": 8
+  },
+  {
+    "model": "DynamicQrToken",
+    "table": "dynamic_qr_tokens",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 4,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "gateId"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "GateCheckpoint",
+    "table": "gate_checkpoints",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "gateCode",
+      "hardwareStatus"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "StudentMovementRequest",
+    "table": "student_movement_requests",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 3,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "destination",
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "OverdueReturnRecord",
+    "table": "overdue_return_records",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 2,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "destination",
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "ShiftHandoverLog",
+    "table": "shift_handover_logs",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "gateName",
+      "gateCondition",
+      "equipmentStatus"
+    ],
+    "stringDefaults": 3
+  },
+  {
+    "model": "SecurityShiftNote",
+    "table": "security_shift_notes",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 2,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "gateName",
+      "shiftDate"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "FoodFeedback",
+    "table": "FoodFeedback",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 4,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "mealDate",
+      "category",
+      "status"
+    ],
+    "stringDefaults": 4
+  },
+  {
+    "model": "MessMenuSchedule",
+    "table": "MessMenuSchedule",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 1
+  },
+  {
+    "model": "FoodItem",
+    "table": "FoodItem",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "price"
+    ],
+    "stringDates": [
+      "category",
+      "prepTime"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "CanteenOrder",
+    "table": "CanteenOrder",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "totalAmount"
+    ],
+    "stringDates": [
+      "status",
+      "orderedAt"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "StaffRoster",
+    "table": "StaffRoster",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "roleOrCategory",
+      "qualification",
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "WardenPermissionSetting",
+    "table": "WardenPermissionSetting",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "Notice",
+    "table": "Notice",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "date",
+      "attachment"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "BlogPost",
+    "table": "BlogPost",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "date"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "FeedbackSurvey",
+    "table": "FeedbackSurvey",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "Notification",
+    "table": "Notification",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 1,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 4,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "category",
+      "attachmentUrl",
+      "attachmentName",
+      "time"
+    ],
+    "stringDefaults": 3
+  },
+  {
+    "model": "NotificationRecipient",
+    "table": "NotificationRecipient",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 4,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "notificationId"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "NotificationPreference",
+    "table": "NotificationPreference",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "Holiday",
+    "table": "Holiday",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "rawDate"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "ExamSchedule",
+    "table": "ExamSchedule",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "passPercentage"
+    ],
+    "stringDates": [
+      "startDate",
+      "endDate",
+      "status"
+    ],
+    "stringDefaults": 3
+  },
+  {
+    "model": "LibraryBook",
+    "table": "LibraryBook",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "category",
+      "shelfLocation"
+    ],
+    "stringDefaults": 3
+  },
+  {
+    "model": "LibraryTransaction",
+    "table": "LibraryTransaction",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "fineAmount"
+    ],
+    "stringDates": [
+      "issueDate",
+      "dueDate",
+      "returnDate",
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "PlacementDrive",
+    "table": "PlacementDrive",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "minCgpa"
+    ],
+    "stringDates": [
+      "driveDate",
+      "status"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "PlacementApplication",
+    "table": "PlacementApplication",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "cgpa"
+    ],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "TransportRoute",
+    "table": "TransportRoute",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "farePerSemester"
+    ],
+    "stringDates": [
+      "departureTime",
+      "status"
+    ],
+    "stringDefaults": 3
+  },
+  {
+    "model": "LabEquipment",
+    "table": "LabEquipment",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "unitPrice"
+    ],
+    "stringDates": [
+      "category",
+      "status",
+      "lastServiced"
+    ],
+    "stringDefaults": 5
+  },
+  {
+    "model": "Laboratory",
+    "table": "Laboratory",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status",
+      "safetyStatus",
+      "operatingHours"
+    ],
+    "stringDefaults": 3
+  },
+  {
+    "model": "LabRequisition",
+    "table": "LabRequisition",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "estimatedCost"
+    ],
+    "stringDates": [
+      "category",
+      "status"
+    ],
+    "stringDefaults": 4
+  },
+  {
+    "model": "LabComplaintWorkOrder",
+    "table": "LabComplaintWorkOrder",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 2,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 4
+  },
+  {
+    "model": "LabPracticalSession",
+    "table": "LabPracticalSession",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "batch",
+      "sessionDate",
+      "timeSlot",
+      "status"
+    ],
+    "stringDefaults": 4
+  },
+  {
+    "model": "SystemSetting",
+    "table": "SystemSetting",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "category",
+      "updatedBy"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "WorkflowRequest",
+    "table": "WorkflowRequest",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "Institution",
+    "table": "Institution",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 1,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "affiliations"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "Campus",
+    "table": "Campus",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "state"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "Programme",
+    "table": "Programme",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 4,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 3
+  },
+  {
+    "model": "AcademicYear",
+    "table": "AcademicYear",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "startDate",
+      "endDate"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "AdmissionSequence",
+    "table": "AdmissionSequence",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "Applicant",
+    "table": "Applicant",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 3,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "applicationNo",
+      "dob",
+      "category"
+    ],
+    "stringDefaults": 4
+  },
+  {
+    "model": "StudentEnrollment",
+    "table": "StudentEnrollment",
+    "migrated": true,
+    "outgoingRelations": 2,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 3,
+    "cascades": 1,
+    "floats": [
+      "sgpa",
+      "cgpa"
+    ],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 3
+  },
+  {
+    "model": "ClassNote",
+    "table": "ClassNote",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 2,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "lectureDate",
+      "fileData",
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "FacultyQuiz",
+    "table": "FacultyQuiz",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 1,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 0,
+    "floats": [
+      "totalMarks"
+    ],
+    "stringDates": [
+      "date",
+      "status",
+      "createdBy"
+    ],
+    "stringDefaults": 3
+  },
+  {
+    "model": "QuizSubmission",
+    "table": "QuizSubmission",
+    "migrated": true,
+    "outgoingRelations": 2,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 1,
+    "cascades": 2,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "CourseOffering",
+    "table": "CourseOffering",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 1,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 5
+  },
+  {
+    "model": "FacultyAssignment",
+    "table": "FacultyAssignment",
+    "migrated": true,
+    "outgoingRelations": 2,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 2,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 3
+  },
+  {
+    "model": "Permission",
+    "table": "Permission",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 1,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "UserRole",
+    "table": "UserRole",
+    "migrated": true,
+    "outgoingRelations": 2,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 2,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "StudentComplaint",
+    "table": "StudentComplaint",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 3,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 5,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "attachmentUrl",
+      "attachmentName"
+    ],
+    "stringDefaults": 5
+  },
+  {
+    "model": "ComplaintResponse",
+    "table": "ComplaintResponse",
+    "migrated": false,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "facultyDesignation"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "ComplaintStatusHistory",
+    "table": "ComplaintStatusHistory",
+    "migrated": false,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "ComplaintHodReview",
+    "table": "ComplaintHodReview",
+    "migrated": false,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "observations",
+      "escalationReason",
+      "finalReviewStatus"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "FacultyNotification",
+    "table": "FacultyNotification",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 1,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 5,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "facultyDesignation",
+      "attachmentUrl",
+      "attachmentName"
+    ],
+    "stringDefaults": 6
+  },
+  {
+    "model": "FacultyNotificationRecipient",
+    "table": "FacultyNotificationRecipient",
+    "migrated": false,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 2,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "notificationId"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "Room",
+    "table": "Room",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 2,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 3,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 4
+  },
+  {
+    "model": "AcademicScheduleConfig",
+    "table": "AcademicScheduleConfig",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 2
+  },
+  {
+    "model": "FacultyAvailability",
+    "table": "FacultyAvailability",
+    "migrated": false,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 1,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "RoomAvailability",
+    "table": "RoomAvailability",
+    "migrated": false,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 1,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "Timetable",
+    "table": "Timetable",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 2,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 2,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "generationJobId",
+      "createdBy"
+    ],
+    "stringDefaults": 5
+  },
+  {
+    "model": "TimetableEntry",
+    "table": "TimetableEntry",
+    "migrated": false,
+    "outgoingRelations": 2,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 4,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "timetableId",
+      "startTime",
+      "endTime"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "TimetableGenerationJob",
+    "table": "TimetableGenerationJob",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 2,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status",
+      "resultTimetableId",
+      "initiatedBy"
+    ],
+    "stringDefaults": 3
+  },
+  {
+    "model": "TimetableConflict",
+    "table": "TimetableConflict",
+    "migrated": false,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "timetableId",
+      "timeSlot"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "InternshipIdCard",
+    "table": "InternshipIdCard",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 2,
+    "indexes": 5,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "registrationNo",
+      "batch",
+      "designation",
+      "verificationToken",
+      "qrCodeDataUrl",
+      "revocationReason"
+    ],
+    "stringDefaults": 5
+  },
+  {
+    "model": "BonafideApplication",
+    "table": "bonafide_applications",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 4,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 6,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "applicationNumber",
+      "rejectionCategory"
+    ],
+    "stringDefaults": 3
+  },
+  {
+    "model": "BonafideRevision",
+    "table": "bonafide_revisions",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "applicationId"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "BonafideReview",
+    "table": "bonafide_reviews",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 2,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "applicationId",
+      "status",
+      "rejectionCategory"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "BonafideCertificate",
+    "table": "bonafide_certificates",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 3,
+    "indexes": 2,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "certificateNumber",
+      "applicationId",
+      "certificateTitle",
+      "verificationToken",
+      "qrCodeDataUrl"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "BonafideAuditLog",
+    "table": "bonafide_audit_logs",
+    "migrated": true,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "applicationId",
+      "previousStatus",
+      "newStatus"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "SecurityIncident",
+    "table": "SecurityIncident",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 2,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "category",
+      "status",
+      "location"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "SystemLog",
+    "table": "SystemLog",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 3,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "UserSession",
+    "table": "UserSession",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 2,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "IntegrationConfig",
+    "table": "IntegrationConfig",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 1,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "BackupSnapshot",
+    "table": "BackupSnapshot",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 1,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "databaseVersion",
+      "status"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "AdministrativeApproval",
+    "table": "AdministrativeApproval",
+    "migrated": true,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 1,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "category",
+      "status",
+      "justification",
+      "impactStatement"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "ChatSession",
+    "table": "ChatSession",
+    "migrated": false,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 2,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "Conversation",
+    "table": "Conversation",
+    "migrated": false,
+    "outgoingRelations": 1,
+    "incomingRelations": 3,
+    "isolated": false,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "avatarUrl",
+      "createdById"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "ConversationMember",
+    "table": "ConversationMember",
+    "migrated": false,
+    "outgoingRelations": 2,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 1,
+    "cascades": 2,
+    "floats": [],
+    "stringDates": [
+      "conversationId"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "DirectPair",
+    "table": "DirectPair",
+    "migrated": false,
+    "outgoingRelations": 3,
+    "incomingRelations": 2,
+    "isolated": false,
+    "uniques": 2,
+    "indexes": 0,
+    "cascades": 3,
+    "floats": [],
+    "stringDates": [
+      "conversationId"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "Message",
+    "table": "Message",
+    "migrated": false,
+    "outgoingRelations": 4,
+    "incomingRelations": 3,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 3,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [
+      "conversationId"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "MessageAttachment",
+    "table": "MessageAttachment",
+    "migrated": false,
+    "outgoingRelations": 1,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 1,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "MessageHidden",
+    "table": "MessageHidden",
+    "migrated": false,
+    "outgoingRelations": 2,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 1,
+    "cascades": 2,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "MessageReceipt",
+    "table": "MessageReceipt",
+    "migrated": false,
+    "outgoingRelations": 2,
+    "incomingRelations": 0,
+    "isolated": false,
+    "uniques": 1,
+    "indexes": 1,
+    "cascades": 2,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 0
+  },
+  {
+    "model": "face_attendance_logs",
+    "table": "face_attendance_logs",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "date",
+      "time",
+      "status"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "CalendarNote",
+    "table": "calendar_notes",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 2,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "scheduledDate",
+      "startTime",
+      "endTime",
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "UserPreference",
+    "table": "user_preferences",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [],
+    "stringDefaults": 2
+  },
+  {
+    "model": "TransportVehicle",
+    "table": "transport_vehicles",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "fitnessExpiry",
+      "insuranceExpiry",
+      "status"
+    ],
+    "stringDefaults": 4
+  },
+  {
+    "model": "TransportDriver",
+    "table": "transport_drivers",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "licenseCategory",
+      "licenseExpiry",
+      "status"
+    ],
+    "stringDefaults": 3
+  },
+  {
+    "model": "TransportPass",
+    "table": "transport_passes",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 0,
+    "floats": [
+      "fareAmount"
+    ],
+    "stringDates": [
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "TransportTrip",
+    "table": "transport_trips",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "departureTime",
+      "estimatedArrival",
+      "status",
+      "date"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "TransportTelemetry",
+    "table": "transport_telemetry",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "locationName",
+      "telemetryStatus",
+      "lastPingTime"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "TransportBoarding",
+    "table": "transport_boarding",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 2,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "boardingStatus",
+      "boardingTime",
+      "date"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "TransportMaintenance",
+    "table": "transport_maintenance",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "cost"
+    ],
+    "stringDates": [
+      "lastServiceDate",
+      "category",
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "TransportFuelLog",
+    "table": "transport_fuel_logs",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "pricePerLitre",
+      "totalCost"
+    ],
+    "stringDates": [
+      "date",
+      "status"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "TransportFeeRecord",
+    "table": "transport_fee_records",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 0,
+    "floats": [
+      "feeAmount",
+      "paidAmount",
+      "dues"
+    ],
+    "stringDates": [
+      "dueDate",
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "TransportCompliance",
+    "table": "transport_compliance",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "registrationDate",
+      "fitnessExpiry",
+      "insuranceExpiry",
+      "pucExpiry",
+      "permitExpiry",
+      "roadTaxStatus",
+      "status"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "TransportComplaint",
+    "table": "transport_complaints",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "category",
+      "submittedDate",
+      "status"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "TransportAccident",
+    "table": "transport_accidents",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "date",
+      "time",
+      "location",
+      "category",
+      "immediateResponse",
+      "investigationStatus"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "TransportParking",
+    "table": "transport_parking",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "status",
+      "assignedDate"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "TransportStaffAttendance",
+    "table": "transport_staff_attendance",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "designation",
+      "licenseCategory",
+      "status",
+      "checkInTime",
+      "checkOutTime",
+      "date"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "TransportNotification",
+    "table": "transport_notifications",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "category",
+      "publishDate",
+      "expiryDate",
+      "status"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "TransportRequest",
+    "table": "transport_requests",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 1,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "requestDate",
+      "status"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "TransportSafetyInspection",
+    "table": "transport_safety_inspections",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "inspectionDate",
+      "status",
+      "followUpDate"
+    ],
+    "stringDefaults": 2
+  },
+  {
+    "model": "TransportSchedule",
+    "table": "transport_schedules",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "category",
+      "time"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "TransportInventory",
+    "table": "transport_inventory",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [
+      "unitCost"
+    ],
+    "stringDates": [
+      "category",
+      "location"
+    ],
+    "stringDefaults": 1
+  },
+  {
+    "model": "TransportPolicy",
+    "table": "transport_policies",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 0,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "category"
+    ],
+    "stringDefaults": 0
+  },
+  {
+    "model": "TransportPermission",
+    "table": "transport_permissions",
+    "migrated": false,
+    "outgoingRelations": 0,
+    "incomingRelations": 0,
+    "isolated": true,
+    "uniques": 1,
+    "indexes": 0,
+    "cascades": 0,
+    "floats": [],
+    "stringDates": [
+      "updatedBy"
+    ],
+    "stringDefaults": 0
+  }
+]

@@ -5,23 +5,36 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
+import { securityHeadersMiddleware } from './common/middleware/security-headers.middleware';
+import { createRateLimitMiddleware } from './common/middleware/rate-limit.middleware';
+import { validateAuthConfig } from './config/env';
 
 const logger = new Logger('Bootstrap');
 
 async function bootstrap() {
-  // Ensure DATABASE_URL is properly formatted with SSL for cloud hosting (Render, Supabase, Neon)
+  // Validate required authentication secrets before starting the HTTP server
+  validateAuthConfig();
+
+  // Ensure DATABASE_URL has SSL, connection timeout, and pool settings for cloud hosts (Neon, Render, Supabase)
   if (process.env.DATABASE_URL) {
-    const dbUrl = process.env.DATABASE_URL;
-    if (
-      (dbUrl.includes('.render.com') ||
-        dbUrl.includes('.supabase.co') ||
-        dbUrl.includes('.neon.tech') ||
-        dbUrl.includes('pooler.supabase.com')) &&
-      !dbUrl.includes('sslmode=')
-    ) {
-      const sep = dbUrl.includes('?') ? '&' : '?';
-      process.env.DATABASE_URL = `${dbUrl}${sep}sslmode=require`;
-      logger.log('🔒 Cloud database detected: appended sslmode=require to connection string.');
+    let dbUrl = process.env.DATABASE_URL;
+    const isCloud =
+      dbUrl.includes('.render.com') ||
+      dbUrl.includes('.supabase.co') ||
+      dbUrl.includes('.neon.tech') ||
+      dbUrl.includes('pooler.supabase.com');
+    if (isCloud) {
+      if (!dbUrl.includes('sslmode=')) {
+        dbUrl += `${dbUrl.includes('?') ? '&' : '?'}sslmode=require`;
+      }
+      if (!dbUrl.includes('connect_timeout=')) {
+        dbUrl += `${dbUrl.includes('?') ? '&' : '?'}connect_timeout=15`;
+      }
+      if (!dbUrl.includes('pool_timeout=')) {
+        dbUrl += `${dbUrl.includes('?') ? '&' : '?'}pool_timeout=20`;
+      }
+      process.env.DATABASE_URL = dbUrl;
+      logger.log('Cloud database connection safeguards verified (SSL + connect/pool timeouts).');
     }
   }
 
@@ -33,10 +46,19 @@ async function bootstrap() {
   }
 
   const app = await NestFactory.create(AppModule, { bodyParser: false });
+  app.enableShutdownHooks();
 
-  // Increase payload limit for supportive documents (PDFs, images)
-  app.use(json({ limit: '50mb' }));
-  app.use(urlencoded({ extended: true, limit: '50mb' }));
+  const expressApp = app.getHttpAdapter().getInstance();
+  expressApp.disable('x-powered-by');
+  app.use(securityHeadersMiddleware);
+
+  // Configurable request body size limit (default 10mb prevents DoS exhaustion)
+  const bodyLimit = process.env.BODY_SIZE_LIMIT || '10mb';
+  app.use(json({ limit: bodyLimit }));
+  app.use(urlencoded({ extended: true, limit: bodyLimit }));
+
+  // Shared college Wi-Fi-friendly configurable rate limiting
+  app.use(createRateLimitMiddleware());
 
   // 1. Global API Prefix with root exclusions so GET / and GET /health are always reachable
   app.setGlobalPrefix('api', {
@@ -50,7 +72,6 @@ async function bootstrap() {
   });
 
   // Fallbacks on underlying Express adapter for load balancers or crawlers
-  const expressApp = app.getHttpAdapter().getInstance();
   expressApp.get('/', (_req: any, res: any) => {
     res.status(200).json({
       status: 'ok',
@@ -99,19 +120,24 @@ async function bootstrap() {
   // 3. Global Exception Filter
   app.useGlobalFilters(new AllExceptionsFilter());
 
-  // 4. CORS Configuration
-  const allowedOrigins = new Set([
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-    'http://localhost:4000',
-  ]);
+  // 4. CORS Configuration (strict allowlist in production; localhost allowed only outside production)
+  const isProd = process.env.NODE_ENV === 'production';
+  const allowedOrigins = new Set<string>(
+    isProd
+      ? []
+      : [
+          'http://localhost:5173',
+          'http://127.0.0.1:5173',
+          'http://localhost:3000',
+          'http://127.0.0.1:3000',
+          'http://localhost:4000',
+        ],
+  );
 
   if (process.env.CLIENT_URL) {
     for (const configuredOrigin of process.env.CLIENT_URL.split(',')) {
       const origin = configuredOrigin.trim().replace(/\/+$/, '');
-      if (origin) {
+      if (origin && origin !== '*') {
         allowedOrigins.add(origin);
       }
     }
@@ -119,13 +145,15 @@ async function bootstrap() {
 
   app.enableCors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, or server-to-server)
+      // Allow requests with no origin (server-to-server, curl, health checks)
       if (!origin) return callback(null, true);
 
+      if (allowedOrigins.has(origin)) {
+        return callback(null, true);
+      }
       if (
-        allowedOrigins.has(origin) ||
-        origin.startsWith('http://localhost:') ||
-        origin.startsWith('http://127.0.0.1:')
+        !isProd &&
+        (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:'))
       ) {
         return callback(null, true);
       }
@@ -134,6 +162,7 @@ async function bootstrap() {
     },
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
+    maxAge: 600,
   });
 
   // 5. Swagger API Documentation Setup

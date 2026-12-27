@@ -3,9 +3,16 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
   Logger,
+  Optional,
 } from '@nestjs/common';
+import * as crypto from 'crypto';
+import { Role, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { EmailService } from '../common/email/email.service';
+import { PrivateDocumentStorageService } from '../common/storage/private-document-storage.service';
+import { AuditLoggerService } from '../common/audit-logger.service';
 import bcrypt from 'bcryptjs';
 import {
   CreateAdminUserDto,
@@ -600,7 +607,57 @@ export class AdminService {
     admin: ['manage_users', 'view_audit_trail', 'manage_staff_roster', 'manage_academics'],
   };
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly emailService?: EmailService,
+    @Optional() private readonly storageService?: PrivateDocumentStorageService,
+    @Optional() private readonly auditLogger?: AuditLoggerService,
+  ) {}
+
+  private hashToken(raw: string): string {
+    return crypto.createHash('sha256').update(raw).digest('hex');
+  }
+
+  private getActivationTtlHours(): number {
+    const raw = Number(process.env.ACTIVATION_TOKEN_TTL_HOURS);
+    return Number.isFinite(raw) && raw >= 1 && raw <= 168 ? raw : 48;
+  }
+
+  private normalizeDeptCode(dept?: string): string {
+    const raw = String(dept || 'GEN').trim().toUpperCase();
+    const map: Record<string, string> = {
+      'COMPUTER SCIENCE & ENGINEERING': 'CSE',
+      'COMPUTER SCIENCE AND ENGINEERING': 'CSE',
+      'ELECTRONICS & COMMUNICATION ENGINEERING': 'ECE',
+      'ELECTRONICS & COMMUNICATION': 'ECE',
+      'ELECTRICAL ENGINEERING': 'EE',
+      'MECHANICAL ENGINEERING': 'ME',
+      'CIVIL ENGINEERING': 'CE',
+      'ARTIFICIAL INTELLIGENCE & ML': 'AIML',
+      'ARTIFICIAL INTELLIGENCE': 'AI',
+    };
+    if (map[raw]) return map[raw];
+    const clean = raw.replace(/[^A-Z0-9]/g, '');
+    return (clean || 'GEN').slice(0, 6);
+  }
+
+  private async nextEmployeeId(tx: Prisma.TransactionClient, deptCode: string): Promise<string> {
+    const year = new Date().getFullYear();
+    const safeCode = this.normalizeDeptCode(deptCode);
+    const key = `FAC_${safeCode}_${year}`;
+    const seq = await tx.admissionSequence.upsert({
+      where: { key },
+      update: { value: { increment: 1 } },
+      create: { key, value: 1 },
+    });
+    return `FAC-${safeCode}-${String(seq.value).padStart(4, '0')}`;
+  }
+
+  private csvCell(value: unknown): string {
+    const raw = String(value ?? '');
+    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
 
   // ============================================================================
   // 1. INSTITUTIONAL METRICS & KPIS
@@ -1519,79 +1576,35 @@ totalStudents: totalStudents || 2480,
   }
 
   async triggerBackup(actor: any) {
-    const todayStr = new Date().toISOString().split('T')[0].replace(/-/g, '');
-    const randSuffix = Math.random().toString(36).substring(2, 6);
-    const code = `SNP-${new Date().toISOString().split('T')[0]}-MANUAL-${randSuffix.toUpperCase()}`;
-    const fileName = `apna_campus_prod_${todayStr}_manual_${randSuffix}.sql.gz.enc`;
-    const checksum = `sha256:${Math.random().toString(36).substring(2)}${Math.random().toString(36).substring(2)}`;
-
-    const newBackup = {
-      id: code,
-      snapshotCode: code,
-      fileName,
-      createdAt: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
-      type: 'Manual SuperAdmin Snapshot',
-      size: '15.1 MB',
-      databaseVersion: 'PostgreSQL 16.3',
-      status: 'Completed',
-      checksum,
-      retentionDays: 90,
-    };
-
-    try {
-      await this.prisma.backupSnapshot.create({
-        data: {
-          snapshotCode: code,
-          fileName,
-          snapshotType: 'Manual SuperAdmin Snapshot',
-          size: '15.1 MB',
-          databaseVersion: 'PostgreSQL 16.3',
-          status: 'Completed',
-          checksum,
-          retentionDays: 90,
-        },
-      });
-    } catch {
-      // Fall through
-    }
-
-    AdminService.memoryBackups.unshift(newBackup);
-
     await this.createAuditLog({
       user: actor.name || actor.identifier || 'Super Administrator',
       role: actor.role || 'SUPER_ADMIN',
-      action: 'System Database Backup Generated',
-      target: 'PostgreSQL DB & Object Vault',
-      oldValue: 'Previous Snapshot',
-      newValue: `${fileName} (15.1 MB, AES-256)`,
-      reason: 'Manual disaster recovery snapshot triggered by Administrator',
+      action: 'In-App Simulated Backup Blocked',
+      target: 'PostgreSQL DB',
+      oldValue: 'N/A',
+      newValue: 'Directed to CLI scripts/database-backup.ps1',
+      reason: 'Simulated in-app backup disabled in Phase 0.5 for data integrity safety',
     });
 
-    return newBackup;
+    throw new BadRequestException(
+      'In-app simulated backups are disabled. Use the verified PostgreSQL CLI utility: scripts/database-backup.ps1 (pg_dump custom format + AES-256 encryption + SHA-256 checksum).',
+    );
   }
 
-
-  async restoreBackup(id: string, confirmationCode: string, actor: any) {
-    if (confirmationCode !== 'RESTORE-CONFIRM') {
-      throw new BadRequestException('Invalid safety confirmation code. Restoration aborted to protect active records.');
-    }
-
+  async restoreBackup(id: string, _confirmationCode: string, actor: any) {
     await this.createAuditLog({
       user: actor.name || actor.identifier || 'Super Administrator',
       role: actor.role || 'SUPER_ADMIN',
-      action: 'Disaster Recovery Database Restoration Executed',
+      action: 'In-App Database Restoration Blocked',
       target: `Snapshot: ${id}`,
-      oldValue: 'Active Production State',
-      newValue: 'Restored from Vault Snapshot',
-      reason: `Authorized disaster recovery rollback executed by ${actor.name || actor.identifier}`,
+      oldValue: 'Active State',
+      newValue: 'Blocked — CLI Only',
+      reason: 'Unrestricted frontend/API database restoration disabled in Phase 0.5',
     });
 
-    return {
-      success: true,
-      message: `Database state successfully restored from snapshot ${id}. All tables and WAL replays nominal.`,
-      restoredAt: new Date().toISOString(),
-      snapshotId: id,
-    };
+    throw new ForbiddenException(
+      'Database restoration via API/frontend is disabled for safety. Perform verified restores offline into a target database using scripts/database-restore.ps1.',
+    );
   }
 
   // ============================================================================
@@ -2170,258 +2183,855 @@ totalStudents: totalStudents || 2480,
   }
 
   // ============================================================================
-  // 14. ACADEMIC DIRECTORY: FACULTY CRUD
+  // 14. ACADEMIC DIRECTORY: FACULTY CRUD & LIFECYCLE
   // ============================================================================
-  async getFaculty(search?: string, department?: string) {
-    try {
-      const where: any = {};
-      if (department && department !== 'All') where.department = { contains: department, mode: 'insensitive' };
-      if (search) {
-        const q = search.trim();
-        where.OR = [
+  async getFaculty(
+    search?: string,
+    department?: string,
+    filters?: { status?: string; designation?: string; page?: number; limit?: number },
+  ) {
+    const where: Prisma.FacultyWhereInput = {};
+    const andClauses: Prisma.FacultyWhereInput[] = [];
+    if (department && department !== 'All') {
+      andClauses.push({ department: { contains: department.trim(), mode: 'insensitive' } });
+    }
+    if (filters?.status && filters.status !== 'All') {
+      andClauses.push({ status: { equals: filters.status.trim(), mode: 'insensitive' } });
+    }
+    if (filters?.designation && filters.designation !== 'All') {
+      andClauses.push({ designation: { contains: filters.designation.trim(), mode: 'insensitive' } });
+    }
+    if (search && search.trim()) {
+      const q = search.trim();
+      andClauses.push({
+        OR: [
           { name: { contains: q, mode: 'insensitive' } },
           { email: { contains: q, mode: 'insensitive' } },
           { employeeId: { contains: q, mode: 'insensitive' } },
-        ];
-      }
+        ],
+      });
+    }
+    if (andClauses.length > 0) where.AND = andClauses;
 
-      const list = await this.prisma.faculty.findMany({ where, orderBy: { name: 'asc' } });
-      if (list.length > 0) {
-        return list.map((f) => ({
-          id: f.employeeId || f.id,
-          employeeId: f.employeeId,
-          name: f.name,
-          email: f.email,
-          phone: f.phone || '+91 98611 00000',
-          department: f.department,
-          designation: f.designation,
-          assignedSubjects: f.assignedSubjects,
-          assignedSections: f.assignedSections,
-          status: f.status,
-          createdAt: f.createdAt.toISOString(),
-          updatedAt: f.updatedAt.toISOString(),
-        }));
+    const page = Math.max(1, Number(filters?.page) || 1);
+    const limit = Math.min(200, Math.max(1, Number(filters?.limit) || 100));
+    const list = await this.prisma.faculty.findMany({
+      where,
+      include: {
+        user: {
+          select: {
+            id: true,
+            identifier: true,
+            role: true,
+            isActive: true,
+            isActivated: true,
+            tokenExpiresAt: true,
+            userRoles: { select: { role: true, department: true } },
+          },
+        },
+        _count: { select: { courseAssignments: true } },
+      },
+      orderBy: { name: 'asc' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+
+    return list.map((f) => ({
+      id: f.employeeId || f.id,
+      dbId: f.id,
+      employeeId: f.employeeId,
+      userId: f.userId,
+      name: f.name,
+      email: f.email,
+      phone: f.phone || '',
+      department: f.department,
+      designation: f.designation,
+      assignedSubjects: f.assignedSubjects || [],
+      assignedSections: f.assignedSections || [],
+      activeAssignmentsCount: f._count?.courseAssignments ?? 0,
+      status: f.status,
+      accountActive: f.user?.isActive ?? false,
+      accountActivated: f.user?.isActivated ?? false,
+      roles: f.user?.userRoles?.map((ur) => ur.role) || (f.user?.role ? [f.user.role] : []),
+      createdAt: f.createdAt.toISOString(),
+      updatedAt: f.updatedAt.toISOString(),
+    }));
+  }
+
+  async getFacultyStats() {
+    const [allFaculty, pendingUsers] = await Promise.all([
+      this.prisma.faculty.findMany({
+        select: {
+          id: true,
+          employeeId: true,
+          name: true,
+          department: true,
+          designation: true,
+          status: true,
+          createdAt: true,
+          user: { select: { isActive: true, isActivated: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.user.count({
+        where: { role: Role.FACULTY, isActivated: false, isActive: true },
+      }),
+    ]);
+
+    const deptCounts: Record<string, number> = {};
+    const designationCounts: Record<string, number> = {};
+    let activeCount = 0;
+    let inactiveCount = 0;
+
+    for (const f of allFaculty) {
+      if (f.status.toLowerCase() === 'active' && (f.user?.isActive ?? true)) {
+        activeCount++;
+      } else {
+        inactiveCount++;
       }
-    } catch {
-      // Fall through
+      const dKey = f.department || 'Unassigned';
+      deptCounts[dKey] = (deptCounts[dKey] || 0) + 1;
+      const gKey = f.designation || 'Unspecified';
+      designationCounts[gKey] = (designationCounts[gKey] || 0) + 1;
     }
 
-    let list = [...AdminService.memoryFaculty];
-    if (department && department !== 'All') {
-      list = list.filter((f) => f.department.toLowerCase().includes(department.toLowerCase()));
-    }
-    if (search) {
-      const q = search.toLowerCase();
-      list = list.filter((f) => f.name.toLowerCase().includes(q) || f.email.toLowerCase().includes(q));
-    }
-    return list;
+    return {
+      totalFaculty: allFaculty.length,
+      activeFaculty: activeCount,
+      inactiveFaculty: inactiveCount,
+      pendingActivation: pendingUsers,
+      departmentDistribution: Object.entries(deptCounts).map(([department, count]) => ({ department, count })),
+      designationDistribution: Object.entries(designationCounts).map(([designation, count]) => ({ designation, count })),
+      recentlyJoined: allFaculty.slice(0, 5).map((f) => ({
+        employeeId: f.employeeId,
+        name: f.name,
+        department: f.department,
+        designation: f.designation,
+        status: f.status,
+        joinedAt: f.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async getFacultyById(id: string) {
+    const f = await this.prisma.faculty.findFirst({
+      where: { OR: [{ employeeId: id }, { id }] },
+      include: {
+        user: {
+          select: {
+            id: true,
+            identifier: true,
+            role: true,
+            isActive: true,
+            isActivated: true,
+            department: true,
+            userRoles: { select: { role: true, department: true } },
+          },
+        },
+        courseAssignments: {
+          include: { courseOffering: { include: { programme: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+    if (!f) throw new NotFoundException(`Faculty member '${id}' not found.`);
+    return {
+      id: f.employeeId,
+      dbId: f.id,
+      employeeId: f.employeeId,
+      userId: f.userId,
+      name: f.name,
+      email: f.email,
+      phone: f.phone || '',
+      department: f.department,
+      designation: f.designation,
+      assignedSubjects: f.assignedSubjects || [],
+      assignedSections: f.assignedSections || [],
+      status: f.status,
+      accountActive: f.user?.isActive ?? false,
+      accountActivated: f.user?.isActivated ?? false,
+      roles: f.user?.userRoles?.map((ur) => ({ role: ur.role, department: ur.department })) || [],
+      courseAssignments: f.courseAssignments.map((a) => ({
+        id: a.id,
+        section: a.section,
+        academicYear: a.academicYear,
+        role: a.role,
+        allocatedHours: a.allocatedHours,
+        subjectCode: a.courseOffering.subjectCode,
+        subjectName: a.courseOffering.subjectName,
+        department: a.courseOffering.department,
+        semester: a.courseOffering.semester,
+        programme: a.courseOffering.programme?.name || null,
+      })),
+      createdAt: f.createdAt.toISOString(),
+      updatedAt: f.updatedAt.toISOString(),
+    };
   }
 
   async createFaculty(dto: CreateFacultyDto, actor?: any) {
-    const employeeId = dto.employeeId || `FAC-${100 + AdminService.memoryFaculty.length + 1}`;
-    const subjectsArr = Array.isArray(dto.assignedSubjects)
-      ? dto.assignedSubjects
-      : typeof dto.assignedSubjects === 'string'
-      ? dto.assignedSubjects.split(',').map((s) => s.trim())
-      : ['Data Structures'];
-    const sectionsArr = Array.isArray(dto.assignedSections)
-      ? dto.assignedSections
-      : typeof dto.assignedSections === 'string'
-      ? dto.assignedSections.split(',').map((s) => s.trim())
-      : ['Sem 5 - Sec A'];
-
-    const newFac = {
-      id: employeeId,
-      employeeId,
-      name: dto.name,
-      email: dto.email,
-      phone: dto.phone || '+91 98611 00000',
-      department: dto.department || 'Computer Science & Engineering',
-      designation: dto.designation || 'Assistant Professor',
-      assignedSubjects: subjectsArr,
-      assignedSections: sectionsArr,
-      status: dto.status || 'Active',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    try {
-      await this.prisma.faculty.create({
-        data: {
-          employeeId,
-          name: dto.name,
-          email: dto.email,
-          phone: dto.phone,
-          department: dto.department || 'Computer Science & Engineering',
-          designation: dto.designation || 'Assistant Professor',
-          assignedSubjects: subjectsArr,
-          assignedSections: sectionsArr,
-          status: dto.status || 'Active',
-        },
-      });
-    } catch {
-      // Memory fallback
+    const emailClean = String(dto.email || '').trim().toLowerCase();
+    if (!dto.name?.trim() || !emailClean) {
+      throw new BadRequestException('Faculty name and official email are required.');
     }
 
-    AdminService.memoryFaculty.push(newFac);
-    return newFac;
+    const existingFac = await this.prisma.faculty.findFirst({
+      where: {
+        OR: [
+          { email: { equals: emailClean, mode: 'insensitive' } },
+          ...(dto.employeeId?.trim() ? [{ employeeId: dto.employeeId.trim() }] : []),
+        ],
+      },
+    });
+    if (existingFac) {
+      throw new ConflictException(`A faculty member already exists with email '${emailClean}' or employee ID '${dto.employeeId || ''}'.`);
+    }
+
+    const existingUser = await this.prisma.user.findFirst({
+      where: { email: { equals: emailClean, mode: 'insensitive' } },
+      select: { id: true },
+    });
+    if (existingUser) {
+      throw new ConflictException(`A user account already exists with email '${emailClean}'.`);
+    }
+
+    const subjectsArr = Array.isArray(dto.assignedSubjects)
+      ? dto.assignedSubjects.filter(Boolean)
+      : typeof dto.assignedSubjects === 'string' && dto.assignedSubjects.trim()
+      ? dto.assignedSubjects.split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+    const sectionsArr = Array.isArray(dto.assignedSections)
+      ? dto.assignedSections.filter(Boolean)
+      : typeof dto.assignedSections === 'string' && dto.assignedSections.trim()
+      ? dto.assignedSections.split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+
+    const deptInput = dto.department?.trim() || 'Computer Science & Engineering';
+    const deptCode = this.normalizeDeptCode(deptInput);
+    const rawActivationToken = crypto.randomBytes(32).toString('hex');
+    const hashedActivationToken = this.hashToken(rawActivationToken);
+    const activationExpiresAt = new Date(Date.now() + this.getActivationTtlHours() * 3600 * 1000);
+    const randomUnusableSecret = crypto.randomBytes(32).toString('hex');
+    const placeholderHash = await bcrypt.hash(randomUnusableSecret, 10);
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const employeeId = dto.employeeId?.trim() || (await this.nextEmployeeId(tx, deptCode));
+
+      const user = await tx.user.create({
+        data: {
+          identifier: employeeId,
+          email: emailClean,
+          name: dto.name.trim(),
+          phone: dto.phone?.trim() || null,
+          passwordHash: placeholderHash,
+          role: Role.FACULTY,
+          department: deptInput,
+          detail: dto.designation?.trim() || 'Assistant Professor',
+          isActive: true,
+          isActivated: false,
+          activationToken: hashedActivationToken,
+          tokenExpiresAt: activationExpiresAt,
+          permissions: ['faculty.portal', 'attendance.manage', 'marks.enter', 'academics.view'],
+        },
+      });
+
+      await tx.userRole.create({
+        data: {
+          userId: user.id,
+          role: Role.FACULTY,
+          department: deptInput,
+        },
+      });
+
+      const faculty = await tx.faculty.create({
+        data: {
+          userId: user.id,
+          employeeId,
+          name: dto.name.trim(),
+          email: emailClean,
+          phone: dto.phone?.trim() || null,
+          department: deptInput,
+          designation: dto.designation?.trim() || 'Assistant Professor',
+          assignedSubjects: subjectsArr,
+          assignedSections: sectionsArr,
+          status: dto.status?.trim() || 'Active',
+        },
+      });
+
+      // Keep department faculty count synced if matching department exists
+      const deptRow = await tx.department.findFirst({
+        where: {
+          OR: [
+            { name: { equals: deptInput, mode: 'insensitive' } },
+            { code: { equals: deptCode, mode: 'insensitive' } },
+          ],
+        },
+      });
+      if (deptRow) {
+        const count = await tx.faculty.count({
+          where: {
+            OR: [
+              { department: { equals: deptRow.name, mode: 'insensitive' } },
+              { department: { equals: deptRow.code, mode: 'insensitive' } },
+            ],
+          },
+        });
+        await tx.department.update({ where: { id: deptRow.id }, data: { facultyCount: count } });
+      }
+
+      return { faculty, user };
+    });
+
+    // Dispatch activation email strictly AFTER transaction commits
+    const clientBase = (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, '');
+    const activationUrl = `${clientBase}/activate?token=${encodeURIComponent(rawActivationToken)}`;
+    let emailDelivery: any = { delivered: false, provider: 'not_configured', message: 'EmailService unavailable.' };
+    if (this.emailService) {
+      emailDelivery = await this.emailService.sendActivationEmail({
+        to: created.faculty.email,
+        name: created.faculty.name,
+        identifier: created.faculty.employeeId,
+        activationUrl,
+        expiresAt: activationExpiresAt,
+      });
+    }
+
+    await this.auditLogger?.log({
+      actorId: actor?.id,
+      actorName: actor?.name || actor?.identifier,
+      actorRole: actor?.role,
+      module: 'FACULTY_MGMT',
+      action: 'FACULTY_REGISTERED',
+      target: created.faculty.employeeId,
+      details: `Registered faculty ${created.faculty.name} (${created.faculty.employeeId}) in ${created.faculty.department}`,
+      newValue: { employeeId: created.faculty.employeeId, department: created.faculty.department, designation: created.faculty.designation },
+    });
+
+    return {
+      id: created.faculty.employeeId,
+      dbId: created.faculty.id,
+      userId: created.user.id,
+      employeeId: created.faculty.employeeId,
+      name: created.faculty.name,
+      email: created.faculty.email,
+      phone: created.faculty.phone || '',
+      department: created.faculty.department,
+      designation: created.faculty.designation,
+      assignedSubjects: created.faculty.assignedSubjects,
+      assignedSections: created.faculty.assignedSections,
+      status: created.faculty.status,
+      accountActive: true,
+      accountActivated: false,
+      emailDelivery,
+      createdAt: created.faculty.createdAt.toISOString(),
+      updatedAt: created.faculty.updatedAt.toISOString(),
+    };
   }
 
   async updateFaculty(id: string, dto: UpdateFacultyDto, actor?: any) {
-    try {
-      const updated = await this.prisma.faculty.update({
-        where: { employeeId: id },
+    const existing = await this.prisma.faculty.findFirst({ where: { OR: [{ employeeId: id }, { id }] } });
+    if (!existing) throw new NotFoundException(`Faculty member '${id}' not found.`);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const f = await tx.faculty.update({
+        where: { id: existing.id },
         data: {
-          name: dto.name,
-          email: dto.email,
-          phone: dto.phone,
-          department: dto.department,
-          designation: dto.designation,
-          status: dto.status,
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(dto.email !== undefined ? { email: dto.email.trim().toLowerCase() } : {}),
+          ...(dto.phone !== undefined ? { phone: dto.phone.trim() } : {}),
+          ...(dto.department !== undefined ? { department: dto.department.trim() } : {}),
+          ...(dto.designation !== undefined ? { designation: dto.designation.trim() } : {}),
+          ...(dto.status !== undefined ? { status: dto.status.trim() } : {}),
         },
       });
-      return updated;
-    } catch {
-      // Memory fallback
+      if (f.userId) {
+        await tx.user.update({
+          where: { id: f.userId },
+          data: {
+            ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+            ...(dto.phone !== undefined ? { phone: dto.phone.trim() } : {}),
+            ...(dto.department !== undefined ? { department: dto.department.trim() } : {}),
+            ...(dto.designation !== undefined ? { detail: dto.designation.trim() } : {}),
+          },
+        });
+      }
+      return f;
+    });
+
+    await this.auditLogger?.log({
+      actorId: actor?.id,
+      actorName: actor?.name || actor?.identifier,
+      actorRole: actor?.role,
+      module: 'FACULTY_MGMT',
+      action: 'FACULTY_UPDATED',
+      target: updated.employeeId,
+      details: `Updated faculty profile ${updated.employeeId}`,
+      oldValue: { department: existing.department, designation: existing.designation, status: existing.status },
+      newValue: { department: updated.department, designation: updated.designation, status: updated.status },
+    });
+
+    return updated;
+  }
+
+  async transferFacultyDepartment(id: string, targetDepartment: string, reason: string, actor?: any) {
+    if (!targetDepartment?.trim()) throw new BadRequestException('Target department is required.');
+    const existing = await this.prisma.faculty.findFirst({ where: { OR: [{ employeeId: id }, { id }] } });
+    if (!existing) throw new NotFoundException(`Faculty member '${id}' not found.`);
+
+    const oldDept = existing.department;
+    const newDept = targetDepartment.trim();
+    if (oldDept.toLowerCase() === newDept.toLowerCase()) {
+      throw new BadRequestException(`Faculty ${existing.employeeId} is already in ${newDept}.`);
     }
 
-    const item = AdminService.memoryFaculty.find((f) => f.id === id || f.employeeId === id);
-    if (!item) throw new NotFoundException(`Faculty member '${id}' not found.`);
-    Object.assign(item, dto, { updatedAt: new Date().toISOString() });
-    return item;
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const f = await tx.faculty.update({
+        where: { id: existing.id },
+        data: { department: newDept },
+      });
+      if (f.userId) {
+        await tx.user.update({
+          where: { id: f.userId },
+          data: { department: newDept },
+        });
+      }
+      // Keep employeeId & historical FacultyAssignment records strictly intact!
+      const activeAssignments = await tx.facultyAssignment.count({ where: { facultyId: f.id } });
+      return { faculty: f, activeAssignments };
+    });
+
+    await this.auditLogger?.log({
+      actorId: actor?.id,
+      actorName: actor?.name || actor?.identifier,
+      actorRole: actor?.role,
+      module: 'FACULTY_MGMT',
+      action: 'FACULTY_TRANSFERRED',
+      target: existing.employeeId,
+      details: `Transferred ${existing.employeeId} from ${oldDept} to ${newDept}. Reason: ${reason || 'Administrative transfer'}`,
+      oldValue: { department: oldDept },
+      newValue: { department: newDept, activeAssignmentsPreserved: updated.activeAssignments },
+    });
+
+    return {
+      success: true,
+      message: `Faculty ${existing.employeeId} transferred to ${newDept}. Employee ID and ${updated.activeAssignments} historical assignment(s) preserved.`,
+      data: updated,
+    };
+  }
+
+  async deactivateFaculty(id: string, reason: string, actor?: any) {
+    const existing = await this.prisma.faculty.findFirst({ where: { OR: [{ employeeId: id }, { id }] } });
+    if (!existing) throw new NotFoundException(`Faculty member '${id}' not found.`);
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const f = await tx.faculty.update({
+        where: { id: existing.id },
+        data: { status: 'Inactive' },
+      });
+      if (f.userId) {
+        await tx.user.update({ where: { id: f.userId }, data: { isActive: false } });
+      }
+      const flaggedAssignments = await tx.facultyAssignment.count({ where: { facultyId: f.id } });
+      return { faculty: f, flaggedAssignments };
+    });
+
+    await this.auditLogger?.log({
+      actorId: actor?.id,
+      actorName: actor?.name || actor?.identifier,
+      actorRole: actor?.role,
+      module: 'FACULTY_MGMT',
+      action: 'FACULTY_DEACTIVATED',
+      target: existing.employeeId,
+      details: `Deactivated faculty ${existing.employeeId}. Reason: ${reason || 'Administrative deactivation'}. ${result.flaggedAssignments} assignment(s) flagged for reassignment.`,
+      newValue: { status: 'Inactive', flaggedAssignments: result.flaggedAssignments },
+    });
+
+    return {
+      success: true,
+      message: `Faculty ${existing.employeeId} deactivated. ${result.flaggedAssignments} active assignment(s) preserved and flagged for reassignment.`,
+      data: result,
+    };
+  }
+
+  async reactivateFaculty(id: string, actor?: any) {
+    const existing = await this.prisma.faculty.findFirst({ where: { OR: [{ employeeId: id }, { id }] } });
+    if (!existing) throw new NotFoundException(`Faculty member '${id}' not found.`);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const f = await tx.faculty.update({ where: { id: existing.id }, data: { status: 'Active' } });
+      if (f.userId) {
+        await tx.user.update({ where: { id: f.userId }, data: { isActive: true } });
+      }
+      return f;
+    });
+
+    await this.auditLogger?.log({
+      actorId: actor?.id,
+      actorName: actor?.name || actor?.identifier,
+      actorRole: actor?.role,
+      module: 'FACULTY_MGMT',
+      action: 'FACULTY_REACTIVATED',
+      target: existing.employeeId,
+      details: `Reactivated faculty ${existing.employeeId}.`,
+      newValue: { status: 'Active' },
+    });
+
+    return { success: true, message: `Faculty ${existing.employeeId} reactivated.`, data: updated };
+  }
+
+  async resendFacultyActivation(id: string, actor?: any) {
+    const f = await this.prisma.faculty.findFirst({
+      where: { OR: [{ employeeId: id }, { id }] },
+      include: { user: true },
+    });
+    if (!f || !f.user) throw new NotFoundException(`Faculty account '${id}' not found.`);
+    if (f.user.isActivated) {
+      throw new BadRequestException(`Faculty account '${f.employeeId}' is already activated.`);
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const hashed = this.hashToken(rawToken);
+    const expiresAt = new Date(Date.now() + this.getActivationTtlHours() * 3600 * 1000);
+
+    await this.prisma.user.update({
+      where: { id: f.user.id },
+      data: { activationToken: hashed, tokenExpiresAt: expiresAt, isActive: true },
+    });
+
+    const clientBase = (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, '');
+    const activationUrl = `${clientBase}/activate?token=${encodeURIComponent(rawToken)}`;
+    let emailDelivery: any = { delivered: false, provider: 'not_configured', message: 'EmailService unavailable.' };
+    if (this.emailService) {
+      emailDelivery = await this.emailService.sendActivationEmail({
+        to: f.email,
+        name: f.name,
+        identifier: f.employeeId,
+        activationUrl,
+        expiresAt,
+      });
+    }
+
+    await this.auditLogger?.log({
+      actorId: actor?.id,
+      actorName: actor?.name || actor?.identifier,
+      actorRole: actor?.role,
+      module: 'FACULTY_MGMT',
+      action: 'FACULTY_ACTIVATION_RESENT',
+      target: f.employeeId,
+      details: `Resent single-use activation link for ${f.employeeId}`,
+    });
+
+    return { success: true, message: `Activation link refreshed for ${f.employeeId}.`, emailDelivery };
+  }
+
+  async uploadFacultyDocument(
+    id: string,
+    payload: { docType: string; fileName: string; mimeType: string; dataUrl: string },
+    actor?: any,
+  ) {
+    const f = await this.prisma.faculty.findFirst({ where: { OR: [{ employeeId: id }, { id }] } });
+    if (!f) throw new NotFoundException(`Faculty member '${id}' not found.`);
+    if (!this.storageService) {
+      throw new BadRequestException('Private document storage service is not configured.');
+    }
+
+    const stored = this.storageService.saveValidatedBase64({
+      namespace: `faculty_${f.id}`,
+      category: 'student_document',
+      originalName: payload.fileName,
+      mimeType: payload.mimeType,
+      dataUrlOrBase64: payload.dataUrl,
+    });
+
+    await this.auditLogger?.log({
+      actorId: actor?.id,
+      actorName: actor?.name || actor?.identifier,
+      actorRole: actor?.role,
+      module: 'FACULTY_MGMT',
+      action: 'FACULTY_DOCUMENT_UPLOADED',
+      target: f.employeeId,
+      details: `Uploaded ${payload.docType || 'document'} (${stored.originalName}, ${stored.sizeBytes} bytes) for ${f.employeeId}`,
+    });
+
+    return { success: true, data: { docType: payload.docType || 'certificate', ...stored } };
+  }
+
+  async exportFacultyCsv(search?: string, department?: string, status?: string): Promise<string> {
+    const rows = await this.getFaculty(search, department, { status, page: 1, limit: 200 });
+    const header = ['Employee ID', 'Name', 'Email', 'Phone', 'Department', 'Designation', 'Status', 'Account Activated', 'Active Assignments'];
+    const lines = rows.map((r) => [
+      this.csvCell(r.employeeId),
+      this.csvCell(r.name),
+      this.csvCell(r.email),
+      this.csvCell(r.phone),
+      this.csvCell(r.department),
+      this.csvCell(r.designation),
+      this.csvCell(r.status),
+      this.csvCell(r.accountActivated ? 'Yes' : 'Pending'),
+      this.csvCell(r.activeAssignmentsCount),
+    ].join(','));
+    return [header.join(','), ...lines].join('\n');
   }
 
   async deleteFaculty(id: string, actor?: any) {
-    try {
-      await this.prisma.faculty.delete({ where: { employeeId: id } });
-    } catch {
-      // Memory fallback
-    }
-    AdminService.memoryFaculty = AdminService.memoryFaculty.filter((f) => f.id !== id && f.employeeId !== id);
-    return { success: true, message: `Faculty ${id} removed.` };
+    // Soft-deactivate instead of destroying academic history
+    return this.deactivateFaculty(id, 'Removed via admin delete action (soft-deactivated to preserve academic records)', actor);
   }
 
   // ============================================================================
-  // 15. ACADEMIC DIRECTORY: HOD CRUD
+  // 15. ACADEMIC DIRECTORY: HOD CRUD & APPOINTMENT HISTORY
   // ============================================================================
   async getHods(search?: string, department?: string) {
-    try {
-      const where: any = {};
-      if (department && department !== 'All') where.department = { contains: department, mode: 'insensitive' };
-      if (search) {
-        const q = search.trim();
-        where.OR = [
+    const where: Prisma.HodWhereInput = {};
+    const andClauses: Prisma.HodWhereInput[] = [];
+    if (department && department !== 'All') {
+      andClauses.push({
+        OR: [
+          { department: { contains: department.trim(), mode: 'insensitive' } },
+          { deptCode: { equals: department.trim(), mode: 'insensitive' } },
+        ],
+      });
+    }
+    if (search && search.trim()) {
+      const q = search.trim();
+      andClauses.push({
+        OR: [
           { name: { contains: q, mode: 'insensitive' } },
           { email: { contains: q, mode: 'insensitive' } },
           { deptCode: { contains: q, mode: 'insensitive' } },
-        ];
+          { employeeId: { contains: q, mode: 'insensitive' } },
+        ],
+      });
+    }
+    if (andClauses.length > 0) where.AND = andClauses;
+
+    const list = await this.prisma.hod.findMany({ where, orderBy: [{ status: 'asc' }, { department: 'asc' }] });
+    return list.map((h) => ({
+      id: h.employeeId || h.id,
+      dbId: h.id,
+      employeeId: h.employeeId,
+      userId: h.userId,
+      name: h.name,
+      email: h.email,
+      phone: h.phone || '',
+      department: h.department,
+      deptCode: h.deptCode,
+      experience: h.experience,
+      qualification: h.qualification,
+      status: h.status,
+      createdAt: h.createdAt.toISOString(),
+      updatedAt: h.updatedAt.toISOString(),
+    }));
+  }
+
+  async assignHodFromFaculty(
+    body: { facultyEmployeeId: string; departmentCode: string; effectiveDate?: string; qualification?: string; experience?: string },
+    actor?: any,
+  ) {
+    const faculty = await this.prisma.faculty.findFirst({
+      where: { OR: [{ employeeId: body.facultyEmployeeId }, { id: body.facultyEmployeeId }] },
+      include: { user: true },
+    });
+    if (!faculty) throw new NotFoundException(`Faculty member '${body.facultyEmployeeId}' not found.`);
+    if (faculty.status.toLowerCase() !== 'active') {
+      throw new BadRequestException(`Faculty '${faculty.employeeId}' must be Active to be appointed HOD.`);
+    }
+
+    const deptCode = body.departmentCode.trim().toUpperCase();
+    const dept = await this.prisma.department.findFirst({
+      where: {
+        OR: [
+          { code: { equals: deptCode, mode: 'insensitive' } },
+          { name: { equals: body.departmentCode.trim(), mode: 'insensitive' } },
+        ],
+      },
+    });
+    if (!dept) throw new NotFoundException(`Department '${body.departmentCode}' not found.`);
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Capture previous active HOD(s) for this department and mark Inactive
+      const previousHods = await tx.hod.findMany({
+        where: { deptCode: dept.code, status: 'Active' },
+      });
+      for (const prev of previousHods) {
+        if (prev.employeeId !== faculty.employeeId) {
+          await tx.hod.update({ where: { id: prev.id }, data: { status: 'Inactive' } });
+          if (prev.userId) {
+            await tx.userRole.deleteMany({
+              where: { userId: prev.userId, role: Role.HOD, department: dept.name },
+            });
+          }
+        }
       }
 
-      const list = await this.prisma.hod.findMany({ where, orderBy: { department: 'asc' } });
-      if (list.length > 0) {
-        return list.map((h) => ({
-          id: h.employeeId || h.id,
-          employeeId: h.employeeId,
-          name: h.name,
-          email: h.email,
-          phone: h.phone || '+91 94371 00000',
-          department: h.department,
-          deptCode: h.deptCode,
-          experience: h.experience,
-          qualification: h.qualification,
-          status: h.status,
-          createdAt: h.createdAt.toISOString(),
-          updatedAt: h.updatedAt.toISOString(),
-        }));
-      }
-    } catch {
-      // Fall through
-    }
+      // Upsert HOD linked to the existing Faculty's identity (NO duplicate Faculty!)
+      const hodRecord = await tx.hod.upsert({
+        where: { employeeId: faculty.employeeId },
+        update: {
+          userId: faculty.userId,
+          name: faculty.name,
+          email: faculty.email,
+          phone: faculty.phone,
+          department: dept.name,
+          deptCode: dept.code,
+          qualification: body.qualification || undefined,
+          experience: body.experience || undefined,
+          status: 'Active',
+        },
+        create: {
+          userId: faculty.userId,
+          employeeId: faculty.employeeId,
+          name: faculty.name,
+          email: faculty.email,
+          phone: faculty.phone,
+          department: dept.name,
+          deptCode: dept.code,
+          qualification: body.qualification || 'Ph.D',
+          experience: body.experience || '10+ Years',
+          status: 'Active',
+        },
+      });
 
-    let list = [...AdminService.memoryHods];
-    if (department && department !== 'All') {
-      list = list.filter((h) => h.department.toLowerCase().includes(department.toLowerCase()));
-    }
-    if (search) {
-      const q = search.toLowerCase();
-      list = list.filter((h) => h.name.toLowerCase().includes(q) || h.email.toLowerCase().includes(q));
-    }
-    return list;
+      // Grant scoped HOD role via UserRole (retaining FACULTY role & teaching assignments!)
+      if (faculty.userId) {
+        const hasHodRole = await tx.userRole.findFirst({
+          where: { userId: faculty.userId, role: Role.HOD, department: dept.name },
+        });
+        if (!hasHodRole) {
+          await tx.userRole.create({
+            data: { userId: faculty.userId, role: Role.HOD, department: dept.name },
+          });
+        }
+      }
+
+      // Update Department authoritative HOD reference
+      const updatedDept = await tx.department.update({
+        where: { id: dept.id },
+        data: { hod: faculty.name, hodEmail: faculty.email },
+      });
+
+      return { hodRecord, updatedDept, previousHodNames: previousHods.map((p) => `${p.name} (${p.employeeId})`) };
+    });
+
+    await this.auditLogger?.log({
+      actorId: actor?.id,
+      actorName: actor?.name || actor?.identifier,
+      actorRole: actor?.role,
+      module: 'HOD_MGMT',
+      action: result.previousHodNames.length > 0 ? 'HOD_REPLACED' : 'HOD_APPOINTED',
+      target: dept.code,
+      details: `Appointed ${faculty.name} (${faculty.employeeId}) as HOD of ${dept.name} (${dept.code}). Effective: ${body.effectiveDate || new Date().toISOString().slice(0, 10)}. Previous: ${result.previousHodNames.join(', ') || 'None'}`,
+      oldValue: { previousHods: result.previousHodNames },
+      newValue: { hodEmployeeId: faculty.employeeId, hodName: faculty.name, department: dept.code },
+    });
+
+    return {
+      success: true,
+      message: `${faculty.name} appointed as HOD of ${dept.name}. Existing faculty profile and teaching assignments preserved.`,
+      data: result,
+    };
+  }
+
+  async removeHodAssignment(departmentCode: string, reason: string, actor?: any) {
+    const dept = await this.prisma.department.findFirst({
+      where: {
+        OR: [
+          { code: { equals: departmentCode.trim(), mode: 'insensitive' } },
+          { name: { equals: departmentCode.trim(), mode: 'insensitive' } },
+        ],
+      },
+    });
+    if (!dept) throw new NotFoundException(`Department '${departmentCode}' not found.`);
+
+    const activeHods = await this.prisma.hod.findMany({ where: { deptCode: dept.code, status: 'Active' } });
+    await this.prisma.$transaction(async (tx) => {
+      for (const h of activeHods) {
+        await tx.hod.update({ where: { id: h.id }, data: { status: 'Inactive' } });
+        if (h.userId) {
+          await tx.userRole.deleteMany({ where: { userId: h.userId, role: Role.HOD, department: dept.name } });
+        }
+      }
+      await tx.department.update({ where: { id: dept.id }, data: { hod: 'Vacant', hodEmail: '' } });
+    });
+
+    await this.auditLogger?.log({
+      actorId: actor?.id,
+      actorName: actor?.name || actor?.identifier,
+      actorRole: actor?.role,
+      module: 'HOD_MGMT',
+      action: 'HOD_REMOVED',
+      target: dept.code,
+      details: `Removed HOD assignment for ${dept.name}. Reason: ${reason || 'Administrative change'}`,
+      oldValue: { removedHods: activeHods.map((h) => h.employeeId) },
+    });
+
+    return { success: true, message: `HOD assignment removed for ${dept.name}.` };
+  }
+
+  async getHodHistory(deptCode?: string) {
+    const where: Prisma.AuditLogWhereInput = {
+      action: { in: ['HOD_MGMT:HOD_APPOINTED', 'HOD_MGMT:HOD_REPLACED', 'HOD_MGMT:HOD_REMOVED'] },
+      ...(deptCode ? { target: { equals: deptCode.trim().toUpperCase(), mode: 'insensitive' } } : {}),
+    };
+    const [logs, hodRecords] = await Promise.all([
+      this.prisma.auditLog.findMany({ where, orderBy: { createdAt: 'desc' }, take: 50 }),
+      this.prisma.hod.findMany({
+        where: deptCode ? { deptCode: { equals: deptCode.trim().toUpperCase(), mode: 'insensitive' } } : {},
+        orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
+      }),
+    ]);
+    return { history: logs, records: hodRecords };
   }
 
   async createHod(dto: CreateHodDto, actor?: any) {
-    const employeeId = dto.employeeId || `HOD-${(dto.deptCode || 'GEN').toUpperCase()}-01`;
-    const newHod = {
-      id: employeeId,
-      employeeId,
-      name: dto.name,
-      email: dto.email,
-      phone: dto.phone || '+91 94371 00000',
-      department: dto.department || 'Computer Science & Engineering',
-      deptCode: dto.deptCode || 'CSE',
-      experience: dto.experience || '15 Years',
-      qualification: dto.qualification || 'Ph.D',
-      status: dto.status || 'Active',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    try {
-      await this.prisma.hod.create({
-        data: {
-          employeeId,
-          name: dto.name,
-          email: dto.email,
-          phone: dto.phone,
-          department: dto.department || 'Computer Science & Engineering',
-          deptCode: dto.deptCode || 'CSE',
-          experience: dto.experience || '15 Years',
-          qualification: dto.qualification || 'Ph.D',
-          status: dto.status || 'Active',
-        },
-      });
-    } catch {
-      // Memory fallback
+    if (dto.employeeId) {
+      const fac = await this.prisma.faculty.findFirst({ where: { employeeId: dto.employeeId } });
+      if (fac && dto.deptCode) {
+        const res = await this.assignHodFromFaculty(
+          { facultyEmployeeId: fac.employeeId, departmentCode: dto.deptCode, qualification: dto.qualification, experience: dto.experience },
+          actor,
+        );
+        return res.data.hodRecord;
+      }
     }
-
-    AdminService.memoryHods.push(newHod);
-    return newHod;
+    const deptCode = (dto.deptCode || this.normalizeDeptCode(dto.department)).toUpperCase();
+    const employeeId = dto.employeeId || `HOD-${deptCode}-01`;
+    const created = await this.prisma.hod.create({
+      data: {
+        employeeId,
+        name: dto.name,
+        email: dto.email.trim().toLowerCase(),
+        phone: dto.phone || null,
+        department: dto.department || 'Computer Science & Engineering',
+        deptCode,
+        experience: dto.experience || '15 Years',
+        qualification: dto.qualification || 'Ph.D',
+        status: dto.status || 'Active',
+      },
+    });
+    return created;
   }
 
   async updateHod(id: string, dto: UpdateHodDto, actor?: any) {
-    try {
-      const updated = await this.prisma.hod.update({
-        where: { employeeId: id },
-        data: {
-          name: dto.name,
-          email: dto.email,
-          phone: dto.phone,
-          department: dto.department,
-          deptCode: dto.deptCode,
-          experience: dto.experience,
-          qualification: dto.qualification,
-          status: dto.status,
-        },
-      });
-      return updated;
-    } catch {
-      // Memory fallback
-    }
-
-    const item = AdminService.memoryHods.find((h) => h.id === id || h.employeeId === id);
-    if (!item) throw new NotFoundException(`HOD '${id}' not found.`);
-    Object.assign(item, dto, { updatedAt: new Date().toISOString() });
-    return item;
+    const updated = await this.prisma.hod.update({
+      where: { employeeId: id },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.email !== undefined ? { email: dto.email.trim().toLowerCase() } : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+        ...(dto.department !== undefined ? { department: dto.department } : {}),
+        ...(dto.deptCode !== undefined ? { deptCode: dto.deptCode.toUpperCase() } : {}),
+        ...(dto.experience !== undefined ? { experience: dto.experience } : {}),
+        ...(dto.qualification !== undefined ? { qualification: dto.qualification } : {}),
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+      },
+    });
+    return updated;
   }
 
   async deleteHod(id: string, actor?: any) {
-    try {
-      await this.prisma.hod.delete({ where: { employeeId: id } });
-    } catch {
-      // Memory fallback
-    }
-    AdminService.memoryHods = AdminService.memoryHods.filter((h) => h.id !== id && h.employeeId !== id);
-    return { success: true, message: `HOD ${id} removed.` };
+    const existing = await this.prisma.hod.findFirst({ where: { OR: [{ employeeId: id }, { id }] } });
+    if (!existing) throw new NotFoundException(`HOD '${id}' not found.`);
+    return this.removeHodAssignment(existing.deptCode, 'Removed via admin delete action', actor);
   }
 
   // ============================================================================

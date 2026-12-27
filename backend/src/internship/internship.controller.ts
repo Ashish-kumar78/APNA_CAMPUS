@@ -13,6 +13,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { InternshipService } from './internship.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { Public } from '../auth/public.decorator';
 import { normalizeRole } from '../rbac/rbac';
 import { IssueIdCardDto, PreviewIdCardDto } from './dto/issue-id-card.dto';
 import { ReissueIdCardDto, RenewIdCardDto, RevokeIdCardDto } from './dto/card-actions.dto';
@@ -185,11 +186,23 @@ export class InternshipController {
   }
 
   /**
-   * 8. Download ID Card PDF
+   * 8. Download ID Card PDF (authenticated + ownership check for students)
    */
   @Get('id-cards/:id/pdf')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Download official high-resolution ID card PDF' })
-  async downloadPdf(@Param('id') id: string, @Res() res: Response) {
+  async downloadPdf(@CurrentUser() user: any, @Param('id') id: string, @Res() res: Response) {
+    const role = normalizeRole(user?.role || '');
+    if (role === 'student') {
+      const card = await this.internshipService.getIdCardById(id);
+      const userRoll = user.student?.rollNumber || user.student?.studentId || user.identifier;
+      if (card?.studentId !== user.student?.id && card?.registrationNo !== userRoll) {
+        throw new ForbiddenException('Access denied. You may only download your own ID card.');
+      }
+    } else if (!['super_admin', 'management', 'principal', 'admin', 'placement'].includes(role)) {
+      throw new ForbiddenException('Access denied. Not authorized to download internship ID cards.');
+    }
     await this.internshipService.generateCardPdf(id, res);
   }
 
@@ -274,6 +287,7 @@ export class InternshipController {
   /**
    * 12. Public Secure QR Code Verification
    */
+  @Public()
   @Get('id-cards/verify/:token')
   @ApiOperation({ summary: 'Public endpoint to verify card authenticity without sensitive PII' })
   async verifyCard(@Param('token') token: string) {

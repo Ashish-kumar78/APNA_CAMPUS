@@ -48,11 +48,14 @@ export interface TokenVerificationResult {
   expiredSecondsAgo?: number;
 }
 
+import { getRequiredDynamicQrSecret } from '../config/env';
+
 @Injectable()
 export class DynamicQrService {
   private readonly logger = new Logger(DynamicQrService.name);
-  private readonly secretKey: string =
-    process.env.DYNAMIC_QR_SECRET || 'apna-campus-dynamic-qr-secure-hmac-key-2026-production';
+  private get secretKey(): string {
+    return getRequiredDynamicQrSecret();
+  }
 
   // In-memory fallback map for offline or fast atomic token store
   // key: tokenHash -> { tokenHash, userId, isUsed, usedAt, expiresAt, payload }

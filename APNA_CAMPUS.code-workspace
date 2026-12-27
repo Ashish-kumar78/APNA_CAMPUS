@@ -5,5 +5,12 @@
       "path": "."
     }
   ],
-  "settings": {}
+  "settings": {
+    "typescript.tsserver.exclude": [
+      "**/attendance_model/**"
+    ],
+    "files.watcherExclude": {
+      "**/attendance_model/**": true
+    }
+  }
 }

@@ -159,7 +159,7 @@ export function HodReportsPanel() {
                       <td className="p-2.5 text-emerald-300">{s.cctv_verified}</td>
                       <td className="p-2.5 text-cyan-300">{s.manually_verified}</td>
                       <td className="p-2.5 text-amber-300">{s.pending_verification}</td>
-                      <td className="p-2.5 font-semibold text-white">{s.attendance_percentage}%</td>
+                      <td className="p-2.5 font-semibold text-white">{s.attendance_percent ?? 0}%</td>
                     </tr>
                   ))
                 }
@@ -262,18 +262,20 @@ export function StudentPortalPanel() {
 
             <div className="flex gap-4 text-center">
               <div>
-                <div className="text-lg font-bold text-emerald-300">{data.summary.present}</div>
+                <div className="text-lg font-bold text-emerald-300">
+                  {data.stats.attended_cctv + data.stats.attended_manual}
+                </div>
                 <div className="text-[11px] text-white/50">Present</div>
               </div>
               <div>
                 <div className="text-lg font-bold text-amber-300">
-                  {data.summary.pending_verification}
+                  {data.stats.pending_verification}
                 </div>
                 <div className="text-[11px] text-white/50">Pending</div>
               </div>
               <div>
                 <div className="text-lg font-bold text-white">
-                  {data.summary.attendance_percentage}%
+                  {data.stats.attendance_percent}%
                 </div>
                 <div className="text-[11px] text-white/50">Rate</div>
               </div>
@@ -292,17 +294,17 @@ export function StudentPortalPanel() {
                 </tr>
               </thead>
               <tbody>
-                {data.records.length === 0 ?
+                {data.history.length === 0 ?
                   <tr>
                     <td colSpan={5} className="p-6 text-center text-white/45">
                       No verified attendance evaluations recorded for this student yet.
                     </td>
                   </tr>
-                : data.records.map((r) => (
-                    <tr key={r.id} className="border-b border-white/5">
+                : data.history.map((r, idx) => (
+                    <tr key={`${r.date}-${r.subject_code}-${idx}`} className="border-b border-white/5">
                       <td className="p-2.5 text-white/80">{r.date}</td>
                       <td className="p-2.5">
-                        <div className="font-medium text-white">{r.subject}</div>
+                        <div className="font-medium text-white">{r.subject_name}</div>
                         <div className="text-white/50">{r.classroom ?? "General"}</div>
                       </td>
                       <td className="p-2.5 font-medium text-cyan-200">{r.verification_source}</td>

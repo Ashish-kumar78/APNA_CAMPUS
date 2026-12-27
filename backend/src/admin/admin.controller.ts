@@ -13,10 +13,15 @@ import {
   HttpStatus,
   UseGuards,
   ForbiddenException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { Permissions } from '../auth/permissions.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { AuditLoggerService } from '../common/audit-logger.service';
 import { normalizeRole } from '../rbac/rbac';
 import { AdminService } from './admin.service';
 import {
@@ -40,23 +45,23 @@ import {
 @ApiTags('Campus Administration')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
+@Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.PRINCIPAL, Role.MANAGEMENT)
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly auditLogger: AuditLoggerService,
+  ) {}
 
   /**
-   * Helper to resolve actor context from request if available,
-   * otherwise defaults to standard administrator identity (Rule 5 compliance).
+   * Resolve authoritative actor identity exclusively from the verified JWT user.
+   * Never fabricates a fallback SUPER_ADMIN identity.
    */
   private getActor(req: any) {
-    if (req?.user) {
-      return req.user;
+    if (!req?.user || !req.user.id || !req.user.role) {
+      throw new UnauthorizedException('Authenticated administrator identity is required.');
     }
-    return {
-      name: 'System Administrator',
-      identifier: 'SYS-ADMIN-01',
-      role: 'SUPER_ADMIN',
-    };
+    return req.user;
   }
 
   // ============================================================================
@@ -206,6 +211,8 @@ export class AdminController {
   }
 
   @Post('users/:id/status')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @Permissions('users.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Activate or suspend user account' })
   async updateUserStatus(
@@ -216,6 +223,17 @@ export class AdminController {
     const actor = this.getActor(req);
     const activeState = body.isActive !== undefined ? Boolean(body.isActive) : (body.status === 'Active');
     const updated = await this.adminService.updateUserStatus(id, activeState, actor);
+    await this.auditLogger.log({
+      actorId: actor.id,
+      actorName: actor.name || actor.identifier,
+      actorRole: actor.role,
+      module: 'ADMIN_USERS',
+      action: activeState ? 'ACCOUNT_ACTIVATED' : 'ACCOUNT_DEACTIVATED',
+      target: id,
+      details: `User ${id} status changed to ${activeState ? 'Active' : 'Suspended'}`,
+      newValue: { isActive: activeState },
+      ipAddress: req?.ip,
+    });
     return {
       success: true,
       message: `User status updated to ${activeState ? 'Active' : 'Suspended'}.`,
@@ -251,10 +269,23 @@ export class AdminController {
   }
 
   @Post('users/create')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @Permissions('users.manage')
   @ApiOperation({ summary: 'Provision new institutional user account' })
   async createUserAccount(@Body() body: CreateAdminUserDto, @Req() req: any) {
     const actor = this.getActor(req);
     const result = await this.adminService.createUserAccount(body, actor);
+    await this.auditLogger.log({
+      actorId: actor.id,
+      actorName: actor.name || actor.identifier,
+      actorRole: actor.role,
+      module: 'ADMIN_USERS',
+      action: 'USER_CREATED',
+      target: result.id || result.identifier,
+      details: `Provisioned user account (${result.role})`,
+      newValue: { identifier: result.identifier, role: result.role, department: body.department },
+      ipAddress: req?.ip,
+    });
     return {
       success: true,
       message: `Account for ${result.name} provisioned successfully.`,
@@ -279,6 +310,8 @@ export class AdminController {
   }
 
   @Post('backups/create')
+  @Roles(Role.SUPER_ADMIN)
+  @Permissions('system.backup')
   @ApiOperation({ summary: 'Trigger manual database snapshot backup' })
   async triggerBackup(@Req() req: any) {
     const actor = this.getActor(req);
@@ -291,12 +324,16 @@ export class AdminController {
   }
 
   @Post('backups')
+  @Roles(Role.SUPER_ADMIN)
+  @Permissions('system.backup')
   @ApiOperation({ summary: 'Trigger manual database snapshot backup (POST /backups alias)' })
   async triggerBackupAlias(@Req() req: any) {
     return this.triggerBackup(req);
   }
 
   @Post('backups/:id/restore')
+  @Roles(Role.SUPER_ADMIN)
+  @Permissions('system.backup')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Restore database snapshot with authorization safety token' })
   async restoreBackup(
@@ -451,6 +488,8 @@ export class AdminController {
   }
 
   @Post('settings')
+  @Roles(Role.SUPER_ADMIN)
+  @Permissions('system.config')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Save institutional and autonomous system configuration' })
   async saveSettings(@Body() body: any, @Req() req: any) {
@@ -459,33 +498,85 @@ export class AdminController {
     const settingsMap = body.settings || body;
     const category = body.category || 'General';
     const result = await this.adminService.saveSettings(settingsMap, actor, category);
+    await this.auditLogger.log({
+      actorId: actor.id,
+      actorName: actor.name || actor.identifier,
+      actorRole: actor.role,
+      module: 'SYSTEM_CONFIG',
+      action: 'SETTINGS_UPDATED',
+      target: category,
+      details: `Updated system settings in category ${category}`,
+      newValue: settingsMap,
+      ipAddress: req?.ip,
+    });
     return result;
   }
 
   // ============================================================================
-  // 12. ACADEMIC DIRECTORY: FACULTY CRUD
+  // 12. ACADEMIC DIRECTORY: FACULTY CRUD & LIFECYCLE
   // ============================================================================
+  @Get('faculty/stats')
+  @ApiOperation({ summary: 'Get real-time faculty dashboard KPI statistics' })
+  async getFacultyStats() {
+    const data = await this.adminService.getFacultyStats();
+    return { success: true, data };
+  }
+
+  @Get('faculty/export')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.PRINCIPAL, Role.MANAGEMENT)
+  @ApiOperation({ summary: 'Export authorized faculty directory as CSV' })
+  async exportFacultyCsv(
+    @Query('search') search?: string,
+    @Query('department') department?: string,
+    @Query('status') status?: string,
+  ) {
+    const csv = await this.adminService.exportFacultyCsv(search, department, status);
+    return { success: true, fileName: `faculty-directory-${new Date().toISOString().slice(0, 10)}.csv`, csv };
+  }
+
   @Get('faculty')
-  @ApiOperation({ summary: 'Get faculty directory' })
+  @ApiOperation({ summary: 'Get faculty directory with search, filters, and pagination' })
   @ApiQuery({ name: 'search', required: false })
   @ApiQuery({ name: 'department', required: false })
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'designation', required: false })
+  @ApiQuery({ name: 'page', required: false })
+  @ApiQuery({ name: 'limit', required: false })
   async getFaculty(
     @Query('search') search?: string,
     @Query('department') department?: string,
+    @Query('status') status?: string,
+    @Query('designation') designation?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    const data = await this.adminService.getFaculty(search, department);
+    const data = await this.adminService.getFaculty(search, department, {
+      status,
+      designation,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
     return { success: true, count: data.length, data };
   }
 
+  @Get('faculty/:id')
+  @ApiOperation({ summary: 'Get detailed faculty profile and assignments' })
+  async getFacultyById(@Param('id') id: string) {
+    const data = await this.adminService.getFacultyById(id);
+    return { success: true, data };
+  }
+
   @Post('faculty')
-  @ApiOperation({ summary: 'Add new faculty member' })
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @ApiOperation({ summary: 'Register new faculty member with automatic account & activation email' })
   async createFaculty(@Body() body: CreateFacultyDto, @Req() req: any) {
     const actor = this.getActor(req);
     const faculty = await this.adminService.createFaculty(body, actor);
-    return { success: true, message: `Faculty ${faculty.name} added.`, data: faculty };
+    return { success: true, message: `Faculty ${faculty.name} (${faculty.employeeId}) registered.`, data: faculty };
   }
 
   @Put('faculty/:id')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: 'Update faculty member' })
   async updateFaculty(
     @Param('id') id: string,
@@ -497,8 +588,65 @@ export class AdminController {
     return { success: true, message: `Faculty ${faculty.name} updated.`, data: faculty };
   }
 
+  @Post('faculty/:id/transfer')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Transfer faculty member to another department while preserving ID & history' })
+  async transferFaculty(
+    @Param('id') id: string,
+    @Body() body: { department: string; reason?: string },
+    @Req() req: any,
+  ) {
+    const actor = this.getActor(req);
+    return this.adminService.transferFacultyDepartment(id, body?.department, body?.reason || '', actor);
+  }
+
+  @Post('faculty/:id/deactivate')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Deactivate faculty account while preserving academic history' })
+  async deactivateFaculty(
+    @Param('id') id: string,
+    @Body() body: { reason?: string },
+    @Req() req: any,
+  ) {
+    const actor = this.getActor(req);
+    return this.adminService.deactivateFaculty(id, body?.reason || '', actor);
+  }
+
+  @Post('faculty/:id/reactivate')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reactivate previously deactivated faculty account' })
+  async reactivateFaculty(@Param('id') id: string, @Req() req: any) {
+    const actor = this.getActor(req);
+    return this.adminService.reactivateFaculty(id, actor);
+  }
+
+  @Post('faculty/:id/resend-activation')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Resend single-use account activation email for unactivated faculty' })
+  async resendFacultyActivation(@Param('id') id: string, @Req() req: any) {
+    const actor = this.getActor(req);
+    return this.adminService.resendFacultyActivation(id, actor);
+  }
+
+  @Post('faculty/:id/documents')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @ApiOperation({ summary: 'Upload private faculty verification document (magic-byte validated)' })
+  async uploadFacultyDocument(
+    @Param('id') id: string,
+    @Body() body: { docType: string; fileName: string; mimeType: string; dataUrl: string },
+    @Req() req: any,
+  ) {
+    const actor = this.getActor(req);
+    return this.adminService.uploadFacultyDocument(id, body, actor);
+  }
+
   @Delete('faculty/:id')
-  @ApiOperation({ summary: 'Delete faculty record' })
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @ApiOperation({ summary: 'Soft-deactivate faculty record (preserves academic history)' })
   async deleteFaculty(@Param('id') id: string, @Req() req: any) {
     const actor = this.getActor(req);
     const result = await this.adminService.deleteFaculty(id, actor);
@@ -506,8 +654,40 @@ export class AdminController {
   }
 
   // ============================================================================
-  // 13. ACADEMIC DIRECTORY: HOD CRUD
+  // 13. ACADEMIC DIRECTORY: HOD CRUD & APPOINTMENT GOVERNANCE
   // ============================================================================
+  @Get('hods/history')
+  @ApiOperation({ summary: 'Get HOD appointment and replacement history' })
+  @ApiQuery({ name: 'deptCode', required: false })
+  async getHodHistory(@Query('deptCode') deptCode?: string) {
+    const data = await this.adminService.getHodHistory(deptCode);
+    return { success: true, data };
+  }
+
+  @Post('hods/assign')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Appoint or replace HOD from existing active faculty (preserves faculty profile)' })
+  async assignHodFromFaculty(
+    @Body() body: { facultyEmployeeId: string; departmentCode: string; effectiveDate?: string; qualification?: string; experience?: string },
+    @Req() req: any,
+  ) {
+    const actor = this.getActor(req);
+    return this.adminService.assignHodFromFaculty(body, actor);
+  }
+
+  @Post('hods/remove')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Remove active HOD assignment for a department' })
+  async removeHodAssignment(
+    @Body() body: { departmentCode: string; reason?: string },
+    @Req() req: any,
+  ) {
+    const actor = this.getActor(req);
+    return this.adminService.removeHodAssignment(body.departmentCode, body.reason || '', actor);
+  }
+
   @Get('hods')
   @ApiOperation({ summary: 'Get HOD directory' })
   @ApiQuery({ name: 'search', required: false })
@@ -521,6 +701,7 @@ export class AdminController {
   }
 
   @Post('hods')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: 'Assign new HOD' })
   async createHod(@Body() body: CreateHodDto, @Req() req: any) {
     const actor = this.getActor(req);
@@ -529,6 +710,7 @@ export class AdminController {
   }
 
   @Put('hods/:id')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ApiOperation({ summary: 'Update HOD details' })
   async updateHod(
     @Param('id') id: string,
@@ -541,7 +723,8 @@ export class AdminController {
   }
 
   @Delete('hods/:id')
-  @ApiOperation({ summary: 'Remove HOD record' })
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @ApiOperation({ summary: 'Remove HOD assignment' })
   async deleteHod(@Param('id') id: string, @Req() req: any) {
     const actor = this.getActor(req);
     const result = await this.adminService.deleteHod(id, actor);
@@ -572,19 +755,26 @@ export class AdminController {
 
   @Post('users/:id/role')
   @UseGuards(JwtAuthGuard)
+  @Roles(Role.SUPER_ADMIN)
+  @Permissions('roles.manage')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Assign or reassign institutional user role' })
+  @ApiOperation({ summary: 'Assign or reassign institutional user role (Super Admin only)' })
   async updateUserRole(
     @CurrentUser() user: any,
     @Param('id') id: string,
     @Body() body: { role: string; department?: string },
   ) {
-    const role = normalizeRole(user.role);
-    if (role !== 'super_admin' && role !== 'admin') {
-      throw new ForbiddenException('Access denied. Role assignment requires administrative clearance.');
-    }
-
     const updated = await this.adminService.updateUserRole(id, body.role, body.department, user);
+    await this.auditLogger.log({
+      actorId: user.id,
+      actorName: user.name || user.identifier,
+      actorRole: user.role,
+      module: 'RBAC',
+      action: 'ROLE_CHANGED',
+      target: id,
+      details: `Role reassigned to ${updated.role}`,
+      newValue: { role: updated.role, department: body.department },
+    });
     return { success: true, message: `Role updated to ${updated.role} successfully.`, data: updated };
   }
 

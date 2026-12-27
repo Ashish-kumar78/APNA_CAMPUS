@@ -14,6 +14,7 @@ import {
 import CalendarWidget from './CalendarWidget.jsx';
 import HolidayListWidget from './HolidayListWidget.jsx';
 import TakeAttendanceModule from './Attendance/TakeAttendanceModule.jsx';
+import FacultyAttendanceWorkbench from './AttendanceModules/FacultyAttendanceWorkbench.jsx';
 import { SmartCctvHub } from './cctv/SmartCctvHub.tsx';
 import './FacultyPortal.css';
 import '../DashboardHome.css';
@@ -586,7 +587,8 @@ export default function FacultyPortal({ account, onLogout }) {
       });
     }
 
-    const sem = currentAssignment.semester || 'Semester 5';
+    if (!currentAssignment) return [];
+    const sem = currentAssignment?.semester || 'Semester 5';
     const secLetter = (currentAssignment.section || 'Section A').replace('Section ', '').trim().toUpperCase();
     const yr = currentAssignment.academicYear || '2026-27';
 
@@ -679,7 +681,7 @@ export default function FacultyPortal({ account, onLogout }) {
     const newQuiz = {
       ...quizMeta,
       subjectCode: subjectAssignment?.subjectCode || currentAssignment.subjectCode || 'CS501',
-      semester: subjectAssignment?.semester || currentAssignment.semester || 'Semester 5',
+      semester: subjectAssignment?.semester || currentAssignment?.semester || 'Semester 5',
       attempts: 0,
       createdAt: new Date().toISOString().split('T')[0],
       questions: quizQuestions.map((q, i) => ({ ...q, id: i + 1 }))
@@ -1274,14 +1276,22 @@ export default function FacultyPortal({ account, onLogout }) {
             </div>
           )}
 
-          {/* TAKE ATTENDANCE TAB */}
+          {/* TAKE ATTENDANCE TAB — Centralized Manual Attendance Workbench + Existing Module */}
           {activeTab === 'take-attendance' && (
-            <div style={{ marginBottom: '24px' }}>
-              <TakeAttendanceModule
-                account={account}
-                role="faculty"
-                onBackToDashboard={() => setActiveTab('dashboard')}
-              />
+            <div style={{ marginBottom: '24px', display: 'grid', gap: '1rem' }}>
+              <FacultyAttendanceWorkbench showToast={(m, t) => typeof showToast === 'function' ? showToast(m, t) : undefined} />
+              <details style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '0.75rem' }}>
+                <summary style={{ cursor: 'pointer', fontWeight: 600, color: '#334155', fontSize: '0.88rem' }}>
+                  Legacy / Smart CCTV Attendance Module (Optional)
+                </summary>
+                <div style={{ marginTop: '0.75rem' }}>
+                  <TakeAttendanceModule
+                    account={account}
+                    role="faculty"
+                    onBackToDashboard={() => setActiveTab('dashboard')}
+                  />
+                </div>
+              </details>
             </div>
           )}
 

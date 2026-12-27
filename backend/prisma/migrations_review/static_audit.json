@@ -1,0 +1,412 @@
+{
+  "totalModels": 134,
+  "totalEnums": 18,
+  "totalMigrations": 14,
+  "totalCreatedTablesInMigrations": 72,
+  "missingTablesCount": 62,
+  "isolatedModelsCount": 77,
+  "modelsWithNoIndexCount": 73,
+  "modelsWithFloatMetricsCount": 22,
+  "modelsWithStringDatesCount": 107,
+  "modelsWithCascadeCount": 37,
+  "dupTimestamps": [
+    "20261101090000_admission_sequence_and_student_email <-> 20261101090000_warden_permission_settings"
+  ],
+  "badAlters": [
+    "20261105110000_add_calendar_note_times: ALTER TABLE \"calendar_notes\" before CREATE TABLE",
+    "20261105110000_add_calendar_note_times: ALTER TABLE \"calendar_notes\" before CREATE TABLE"
+  ],
+  "dupAdds": [
+    "20261029140000_fix_audit_log_fields: duplicate ADD COLUMN AuditLog.action (first in 20261028180000_administration_enterprise_persistence)",
+    "20261029140000_fix_audit_log_fields: duplicate ADD COLUMN AuditLog.target (first in 20261028180000_administration_enterprise_persistence)",
+    "20261029140000_fix_audit_log_fields: duplicate ADD COLUMN AuditLog.oldValue (first in 20261028180000_administration_enterprise_persistence)",
+    "20261029140000_fix_audit_log_fields: duplicate ADD COLUMN AuditLog.newValue (first in 20261028180000_administration_enterprise_persistence)"
+  ],
+  "enumDrift": [
+    {
+      "enum": "Role",
+      "missingInMigrations": [
+        "SCHOLARSHIP",
+        "SECURITY",
+        "MESS_MANAGER"
+      ]
+    },
+    {
+      "enum": "AccountStatus",
+      "missingInMigrations": [
+        "ACTIVE",
+        "SUSPENDED"
+      ]
+    },
+    {
+      "enum": "ConversationType",
+      "missingInMigrations": [
+        "DIRECT",
+        "GROUP"
+      ]
+    },
+    {
+      "enum": "MemberRole",
+      "missingInMigrations": [
+        "MEMBER",
+        "ADMIN",
+        "OWNER"
+      ]
+    },
+    {
+      "enum": "DocumentStatus",
+      "missingInMigrations": [
+        "UPLOADED",
+        "PENDING_VERIFICATION",
+        "UNDER_REVIEW",
+        "CORRECTION_REQUESTED",
+        "VERIFIED",
+        "REJECTED",
+        "SUPERSEDED",
+        "EXPIRED"
+      ]
+    },
+    {
+      "enum": "WorkflowStatus",
+      "missingInMigrations": [
+        "PENDING",
+        "IN_REVIEW",
+        "APPROVED",
+        "REJECTED",
+        "CORRECTION_REQUESTED",
+        "ESCALATED"
+      ]
+    },
+    {
+      "enum": "ComplaintCategory",
+      "missingInMigrations": [
+        "TEACHING_RELATED",
+        "FACULTY_BEHAVIOR",
+        "COURSE_MATERIAL",
+        "MARKS_AND_ASSESSMENTS",
+        "CLASSROOM_ENVIRONMENT",
+        "OTHER_ACADEMIC"
+      ]
+    },
+    {
+      "enum": "ComplaintStatus",
+      "missingInMigrations": [
+        "NEW",
+        "UNDER_REVIEW",
+        "RESPONSE_SUBMITTED",
+        "AWAITING_HOD_REVIEW",
+        "RESOLVED",
+        "ESCALATED"
+      ]
+    },
+    {
+      "enum": "FacultyNotificationCategory",
+      "missingInMigrations": [
+        "EXAMINATION",
+        "EXAM_TIMETABLE",
+        "ASSIGNMENT_DEADLINE",
+        "INTERNAL_ASSESSMENT",
+        "PRACTICAL_EXAM",
+        "CLASS_CANCELLATION",
+        "SCHEDULE_CHANGE",
+        "EXTRA_CLASS",
+        "PROJECT_SUBMISSION",
+        "ACADEMIC_REMINDER",
+        "GENERAL_ANNOUNCEMENT"
+      ]
+    },
+    {
+      "enum": "NotificationPriority",
+      "missingInMigrations": [
+        "NORMAL",
+        "IMPORTANT",
+        "URGENT"
+      ]
+    },
+    {
+      "enum": "NotificationPublishStatus",
+      "missingInMigrations": [
+        "DRAFT",
+        "SCHEDULED",
+        "PUBLISHED",
+        "EXPIRED",
+        "CANCELLED"
+      ]
+    },
+    {
+      "enum": "RoomType",
+      "missingInMigrations": [
+        "CLASSROOM",
+        "SMART_CLASSROOM",
+        "COMPUTER_LAB",
+        "HARDWARE_LAB",
+        "ELECTRONICS_LAB",
+        "SEMINAR_HALL",
+        "AUDITORIUM",
+        "WORKSHOP"
+      ]
+    },
+    {
+      "enum": "TimetableStatus",
+      "missingInMigrations": [
+        "DRAFT",
+        "VALIDATED",
+        "PENDING_APPROVAL",
+        "APPROVED",
+        "PUBLISHED",
+        "ARCHIVED",
+        "REJECTED"
+      ]
+    }
+  ],
+  "missingTables": [
+    {
+      "model": "DocumentRecord",
+      "table": "DocumentRecord"
+    },
+    {
+      "model": "DocumentVersion",
+      "table": "DocumentVersion"
+    },
+    {
+      "model": "DocumentAuditEntry",
+      "table": "DocumentAuditEntry"
+    },
+    {
+      "model": "ApprovalWorkflow",
+      "table": "ApprovalWorkflow"
+    },
+    {
+      "model": "ApprovalWorkflowEvent",
+      "table": "ApprovalWorkflowEvent"
+    },
+    {
+      "model": "CampusGateMovement",
+      "table": "campus_gate_movements"
+    },
+    {
+      "model": "DynamicQrToken",
+      "table": "dynamic_qr_tokens"
+    },
+    {
+      "model": "GateCheckpoint",
+      "table": "gate_checkpoints"
+    },
+    {
+      "model": "StudentMovementRequest",
+      "table": "student_movement_requests"
+    },
+    {
+      "model": "OverdueReturnRecord",
+      "table": "overdue_return_records"
+    },
+    {
+      "model": "ShiftHandoverLog",
+      "table": "shift_handover_logs"
+    },
+    {
+      "model": "SecurityShiftNote",
+      "table": "security_shift_notes"
+    },
+    {
+      "model": "Laboratory",
+      "table": "Laboratory"
+    },
+    {
+      "model": "LabRequisition",
+      "table": "LabRequisition"
+    },
+    {
+      "model": "LabComplaintWorkOrder",
+      "table": "LabComplaintWorkOrder"
+    },
+    {
+      "model": "LabPracticalSession",
+      "table": "LabPracticalSession"
+    },
+    {
+      "model": "StudentComplaint",
+      "table": "StudentComplaint"
+    },
+    {
+      "model": "ComplaintResponse",
+      "table": "ComplaintResponse"
+    },
+    {
+      "model": "ComplaintStatusHistory",
+      "table": "ComplaintStatusHistory"
+    },
+    {
+      "model": "ComplaintHodReview",
+      "table": "ComplaintHodReview"
+    },
+    {
+      "model": "FacultyNotification",
+      "table": "FacultyNotification"
+    },
+    {
+      "model": "FacultyNotificationRecipient",
+      "table": "FacultyNotificationRecipient"
+    },
+    {
+      "model": "Room",
+      "table": "Room"
+    },
+    {
+      "model": "AcademicScheduleConfig",
+      "table": "AcademicScheduleConfig"
+    },
+    {
+      "model": "FacultyAvailability",
+      "table": "FacultyAvailability"
+    },
+    {
+      "model": "RoomAvailability",
+      "table": "RoomAvailability"
+    },
+    {
+      "model": "Timetable",
+      "table": "Timetable"
+    },
+    {
+      "model": "TimetableEntry",
+      "table": "TimetableEntry"
+    },
+    {
+      "model": "TimetableGenerationJob",
+      "table": "TimetableGenerationJob"
+    },
+    {
+      "model": "TimetableConflict",
+      "table": "TimetableConflict"
+    },
+    {
+      "model": "ChatSession",
+      "table": "ChatSession"
+    },
+    {
+      "model": "Conversation",
+      "table": "Conversation"
+    },
+    {
+      "model": "ConversationMember",
+      "table": "ConversationMember"
+    },
+    {
+      "model": "DirectPair",
+      "table": "DirectPair"
+    },
+    {
+      "model": "Message",
+      "table": "Message"
+    },
+    {
+      "model": "MessageAttachment",
+      "table": "MessageAttachment"
+    },
+    {
+      "model": "MessageHidden",
+      "table": "MessageHidden"
+    },
+    {
+      "model": "MessageReceipt",
+      "table": "MessageReceipt"
+    },
+    {
+      "model": "face_attendance_logs",
+      "table": "face_attendance_logs"
+    },
+    {
+      "model": "CalendarNote",
+      "table": "calendar_notes"
+    },
+    {
+      "model": "UserPreference",
+      "table": "user_preferences"
+    },
+    {
+      "model": "TransportVehicle",
+      "table": "transport_vehicles"
+    },
+    {
+      "model": "TransportDriver",
+      "table": "transport_drivers"
+    },
+    {
+      "model": "TransportPass",
+      "table": "transport_passes"
+    },
+    {
+      "model": "TransportTrip",
+      "table": "transport_trips"
+    },
+    {
+      "model": "TransportTelemetry",
+      "table": "transport_telemetry"
+    },
+    {
+      "model": "TransportBoarding",
+      "table": "transport_boarding"
+    },
+    {
+      "model": "TransportMaintenance",
+      "table": "transport_maintenance"
+    },
+    {
+      "model": "TransportFuelLog",
+      "table": "transport_fuel_logs"
+    },
+    {
+      "model": "TransportFeeRecord",
+      "table": "transport_fee_records"
+    },
+    {
+      "model": "TransportCompliance",
+      "table": "transport_compliance"
+    },
+    {
+      "model": "TransportComplaint",
+      "table": "transport_complaints"
+    },
+    {
+      "model": "TransportAccident",
+      "table": "transport_accidents"
+    },
+    {
+      "model": "TransportParking",
+      "table": "transport_parking"
+    },
+    {
+      "model": "TransportStaffAttendance",
+      "table": "transport_staff_attendance"
+    },
+    {
+      "model": "TransportNotification",
+      "table": "transport_notifications"
+    },
+    {
+      "model": "TransportRequest",
+      "table": "transport_requests"
+    },
+    {
+      "model": "TransportSafetyInspection",
+      "table": "transport_safety_inspections"
+    },
+    {
+      "model": "TransportSchedule",
+      "table": "transport_schedules"
+    },
+    {
+      "model": "TransportInventory",
+      "table": "transport_inventory"
+    },
+    {
+      "model": "TransportPolicy",
+      "table": "transport_policies"
+    },
+    {
+      "model": "TransportPermission",
+      "table": "transport_permissions"
+    }
+  ]
+}

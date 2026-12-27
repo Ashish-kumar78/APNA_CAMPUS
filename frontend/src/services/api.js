@@ -10,18 +10,36 @@ const rawBase =
 
 export const API_BASE_URL = rawBase.replace(/\/+$/, '');
 
-function getAuthHeader() {
-  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('collegeflow_token') : null;
-  let userRole = null;
+const AUTH_PUBLIC_ENDPOINTS = new Set([
+  '/auth/login',
+  '/auth/logout',
+  '/auth/verify-activation-token',
+  '/auth/activate-account',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+]);
+
+function clearStoredAuthSession() {
   if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem('collegeflow_token');
+    localStorage.removeItem('collegeflow_user');
+    localStorage.removeItem('collegeflow_role');
+    // Clear user-specific chatbot history so conversations never leak across logins
     try {
-      const u = JSON.parse(localStorage.getItem('collegeflow_user') || '{}');
-      userRole = u?.role || u?.roleKey || null;
+      const keysToRemove = [];
+      for (let i = 0; i < (localStorage.length || 0); i++) {
+        const k = localStorage.key ? localStorage.key(i) : null;
+        if (k && k.startsWith('apna_ai_chat_')) keysToRemove.push(k);
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
     } catch {}
   }
+}
+
+function getAuthHeader() {
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('collegeflow_token') : null;
   return {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(userRole ? { 'x-user-role': userRole, 'x-demo-role': userRole } : {}),
   };
 }
 
@@ -45,6 +63,7 @@ async function request(endpoint, options = {}) {
     ...getAuthHeader(),
     ...options.headers,
   };
+  const authHeaderSent = headers.Authorization || headers.authorization || null;
 
   const controller = new AbortController();
   const timeoutMs = options.timeout || (isFormData ? 20000 : 12000);
@@ -79,6 +98,33 @@ async function request(endpoint, options = {}) {
       const err = new Error(Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg);
       err.status = response.status;
       err.data = data;
+
+      // On HTTP 401 for protected endpoints, only clear the stored session if THIS request
+      // actually sent the currently stored token (prevents stale/unauthenticated pre-login
+      // background requests from wiping a brand-new valid JWT session).
+      const basePath = cleanEndpoint.split('?')[0];
+      const currentStoredAuth = getAuthHeader()?.Authorization || null;
+      const isCurrentTokenInvalid = Boolean(authHeaderSent && currentStoredAuth && authHeaderSent === currentStoredAuth);
+      if (response.status === 401 && !AUTH_PUBLIC_ENDPOINTS.has(basePath) && isCurrentTokenInvalid) {
+        clearStoredAuthSession();
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+          window.dispatchEvent(
+            new CustomEvent('apna-campus:unauthorized', {
+              detail: { endpoint: cleanEndpoint, message: err.message },
+            }),
+          );
+        }
+      }
+
+      // On HTTP 403, notify app shell so access-denied UI can be presented cleanly
+      if (response.status === 403 && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(
+          new CustomEvent('apna-campus:forbidden', {
+            detail: { endpoint: cleanEndpoint, message: err.message },
+          }),
+        );
+      }
+
       throw err;
     }
 
@@ -106,9 +152,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ identifier, password }),
     });
-    if (res.success && res.accessToken) {
-      localStorage.setItem('collegeflow_token', res.accessToken);
-      localStorage.setItem('collegeflow_user', JSON.stringify(res.user));
+    if (res && res.success && res.accessToken && res.user) {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('collegeflow_token', res.accessToken);
+        localStorage.setItem('collegeflow_user', JSON.stringify(res.user));
+      }
     }
     return res;
   },
@@ -116,9 +164,12 @@ export const api = {
   getMe: () => request('/auth/me'),
 
   logout: () => {
-    localStorage.removeItem('collegeflow_token');
-    localStorage.removeItem('collegeflow_user');
-    return request('/auth/logout', { method: 'POST' }).catch(() => ({}));
+    const logoutReq = request('/auth/logout', { method: 'POST' }).catch(() => ({}));
+    clearStoredAuthSession();
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('apna-campus:logout'));
+    }
+    return logoutReq;
   },
 
   getUserPreferences: () => request('/auth/preferences'),
@@ -133,6 +184,35 @@ export const api = {
     const query = new URLSearchParams(params).toString();
     return request(`/students${query ? '?' + query : ''}`);
   },
+
+  getStudentStats: () => request('/students/stats'),
+  getStudentById: (id) => request(`/students/${encodeURIComponent(id)}`),
+  deactivateStudent: (id) =>
+    request(`/students/${encodeURIComponent(id)}/deactivate`, { method: 'POST' }),
+  getAdmissionFormOptions: () => request('/admission/meta/options'),
+  saveAdmissionDraft: (data) =>
+    request('/admission/applicants/draft', { method: 'POST', body: JSON.stringify(data) }),
+  submitAdmissionDraft: (id) =>
+    request(`/admission/applicants/${encodeURIComponent(id)}/submit`, { method: 'POST' }),
+  reviewAdmission: (id) =>
+    request(`/admission/applicants/${encodeURIComponent(id)}/review`, { method: 'PATCH' }),
+  requestAdmissionCorrection: (id, reason) =>
+    request(`/admission/applicants/${encodeURIComponent(id)}/request-correction`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  uploadAdmissionDocument: (id, payload) =>
+    request(`/admission/applicants/${encodeURIComponent(id)}/documents`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  verifyAdmissionDocument: (id, docId, decision, reason) =>
+    request(`/admission/applicants/${encodeURIComponent(id)}/documents/${encodeURIComponent(docId)}/verify`, {
+      method: 'PATCH',
+      body: JSON.stringify({ decision, reason }),
+    }),
+  resendAdmissionActivation: (id) =>
+    request(`/admission/applicants/${encodeURIComponent(id)}/resend-activation`, { method: 'POST' }),
 
   getProfile: () => request('/students/profile'),
   getStudentAttendance: () => request('/students/attendance'),
@@ -220,8 +300,159 @@ export const api = {
 
   getMarkingScheme: () => request('/marks/scheme'),
 
-  // 4. Academics
+  // 4. Academics & Phase 1.2 Department / Faculty / HOD Management
   getDepartments: () => request('/academics/departments'),
+  createDepartment: (data) =>
+    request('/academics/departments', { method: 'POST', body: JSON.stringify(data) }),
+  updateDepartment: (id, data) =>
+    request(`/academics/departments/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteDepartment: (id) =>
+    request(`/academics/departments/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  // Phase 1.3 Academic Structure Management
+  getAcademicDashboard: () => request('/academics/dashboard'),
+  getAcademicHistory: () => request('/academics/history'),
+  getAcademicYears: () => request('/academics/academic-years'),
+  createAcademicYear: (data) =>
+    request('/academics/academic-years', { method: 'POST', body: JSON.stringify(data) }),
+  activateAcademicYear: (id) =>
+    request(`/academics/academic-years/${encodeURIComponent(id)}/activate`, { method: 'PATCH' }),
+  getProgrammes: () => request('/academics/programmes'),
+  createProgramme: (data) =>
+    request('/academics/programmes', { method: 'POST', body: JSON.stringify(data) }),
+  updateProgramme: (id, data) =>
+    request(`/academics/programmes/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }),
+  createSemester: (data) =>
+    request('/academics/semesters', { method: 'POST', body: JSON.stringify(data) }),
+  createSection: (data) =>
+    request('/academics/sections', { method: 'POST', body: JSON.stringify(data) }),
+  updateSection: (id, data) =>
+    request(`/academics/sections/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }),
+  createSubject: (data) =>
+    request('/academics/subjects', { method: 'POST', body: JSON.stringify(data) }),
+  updateSubject: (id, data) =>
+    request(`/academics/subjects/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteSubject: (id) =>
+    request(`/academics/subjects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  exportSubjectsCsv: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/academics/subjects/export${query ? `?${query}` : ''}`);
+  },
+  getCourseOfferings: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/academics/course-offerings${query ? `?${query}` : ''}`);
+  },
+  createCourseOffering: (data) =>
+    request('/academics/course-offerings', { method: 'POST', body: JSON.stringify(data) }),
+  createEnrollmentRecord: (data) =>
+    request('/academics/enrollments', { method: 'POST', body: JSON.stringify(data) }),
+  previewSemesterPromotion: (data) =>
+    request('/academics/progression/preview', { method: 'POST', body: JSON.stringify(data) }),
+  promoteStudentSemester: (data) =>
+    request('/academics/progression/promote', { method: 'POST', body: JSON.stringify(data) }),
+
+  // Phase 1.3B Branches, Admission Batches & Curriculum Versioning
+  getBranches: (departmentCode) =>
+    request(`/academics/branches${departmentCode ? `?departmentCode=${encodeURIComponent(departmentCode)}` : ''}`),
+  createBranch: (data) =>
+    request('/academics/branches', { method: 'POST', body: JSON.stringify(data) }),
+  updateBranch: (id, data) =>
+    request(`/academics/branches/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }),
+  getAdmissionBatches: () => request('/academics/batches'),
+  createAdmissionBatch: (data) =>
+    request('/academics/batches', { method: 'POST', body: JSON.stringify(data) }),
+  updateAdmissionBatch: (id, data) =>
+    request(`/academics/batches/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }),
+  getCurricula: () => request('/academics/curricula'),
+  createCurriculum: (data) =>
+    request('/academics/curricula', { method: 'POST', body: JSON.stringify(data) }),
+  createCurriculumVersion: (curriculumId, data) =>
+    request(`/academics/curricula/${encodeURIComponent(curriculumId)}/versions`, { method: 'POST', body: JSON.stringify(data) }),
+  addCurriculumSubject: (versionId, data) =>
+    request(`/academics/curriculum-versions/${encodeURIComponent(versionId)}/subjects`, { method: 'POST', body: JSON.stringify(data) }),
+  transitionCurriculumVersionStatus: (versionId, status) =>
+    request(`/academics/curriculum-versions/${encodeURIComponent(versionId)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  duplicateCurriculumVersion: (versionId, data) =>
+    request(`/academics/curriculum-versions/${encodeURIComponent(versionId)}/duplicate`, { method: 'POST', body: JSON.stringify(data) }),
+
+  // Phase 1.4A Centralized Manual Attendance Management
+  createAttendanceSession: (data) =>
+    request('/attendance/sessions', { method: 'POST', body: JSON.stringify(data) }),
+  getAttendanceSessions: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/attendance/sessions${query ? `?${query}` : ''}`);
+  },
+  getAttendanceSessionById: (id) => request(`/attendance/sessions/${encodeURIComponent(id)}`),
+  saveAttendanceDraft: (id, payload) =>
+    request(`/attendance/sessions/${encodeURIComponent(id)}/draft`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  submitAttendanceSession: (id, payload = {}) =>
+    request(`/attendance/sessions/${encodeURIComponent(id)}/submit`, { method: 'POST', body: JSON.stringify(payload) }),
+  cancelAttendanceSession: (id, reason = '') =>
+    request(`/attendance/sessions/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  getMyAttendanceSummary: (studentId) =>
+    request(`/attendance/student/summary${studentId ? `?studentId=${encodeURIComponent(studentId)}` : ''}`),
+  getDeptAttendanceSummary: (department) =>
+    request(`/attendance/department/summary${department ? `?department=${encodeURIComponent(department)}` : ''}`),
+  getInstitutionAttendanceSummary: () => request('/attendance/institution/summary'),
+  submitAttendanceCorrection: (payload) =>
+    request('/attendance/corrections', { method: 'POST', body: JSON.stringify(payload) }),
+  getAttendanceCorrections: (status) =>
+    request(`/attendance/corrections${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  decideAttendanceCorrection: (id, decision, decisionNotes) =>
+    request(`/attendance/corrections/${encodeURIComponent(id)}/decision`, { method: 'PATCH', body: JSON.stringify({ decision, decisionNotes }) }),
+  exportAttendanceCsv: (department) =>
+    request(`/attendance/export${department ? `?department=${encodeURIComponent(department)}` : ''}`),
+
+  getAdminFacultyStats: () => request('/admin/faculty/stats'),
+  getAdminFaculty: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/admin/faculty${query ? `?${query}` : ''}`);
+  },
+  getAdminFacultyById: (id) => request(`/admin/faculty/${encodeURIComponent(id)}`),
+  createAdminFaculty: (data) =>
+    request('/admin/faculty', { method: 'POST', body: JSON.stringify(data) }),
+  updateAdminFaculty: (id, data) =>
+    request(`/admin/faculty/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }),
+  transferFacultyDepartment: (id, department, reason) =>
+    request(`/admin/faculty/${encodeURIComponent(id)}/transfer`, {
+      method: 'POST',
+      body: JSON.stringify({ department, reason }),
+    }),
+  deactivateFaculty: (id, reason) =>
+    request(`/admin/faculty/${encodeURIComponent(id)}/deactivate`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  reactivateFaculty: (id) =>
+    request(`/admin/faculty/${encodeURIComponent(id)}/reactivate`, { method: 'POST' }),
+  resendFacultyActivation: (id) =>
+    request(`/admin/faculty/${encodeURIComponent(id)}/resend-activation`, { method: 'POST' }),
+  uploadFacultyDocument: (id, payload) =>
+    request(`/admin/faculty/${encodeURIComponent(id)}/documents`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  exportAdminFacultyCsv: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/admin/faculty/export${query ? `?${query}` : ''}`);
+  },
+
+  assignHodFromFaculty: (payload) =>
+    request('/admin/hods/assign', { method: 'POST', body: JSON.stringify(payload) }),
+  removeHodAssignment: (departmentCode, reason) =>
+    request('/admin/hods/remove', { method: 'POST', body: JSON.stringify({ departmentCode, reason }) }),
+  getHodHistory: (deptCode) =>
+    request(`/admin/hods/history${deptCode ? `?deptCode=${encodeURIComponent(deptCode)}` : ''}`),
+
+  getFacultyProfile: () => request('/faculty/profile'),
+  updateFacultyProfile: (data) =>
+    request('/faculty/profile', { method: 'PUT', body: JSON.stringify(data) }),
+  getHodFacultyDirectory: (deptCode) =>
+    request(`/hod/faculty${deptCode ? `?deptCode=${encodeURIComponent(deptCode)}` : ''}`),
+  getHodUnassignedOfferings: (deptCode) =>
+    request(`/hod/unassigned-offerings${deptCode ? `?deptCode=${encodeURIComponent(deptCode)}` : ''}`),
+  allocateHodFacultySubject: (payload) =>
+    request('/hod/faculty-allocations', { method: 'POST', body: JSON.stringify(payload) }),
   getSemesters: () => request('/academics/semesters'),
   getSections: () => request('/academics/sections'),
   getSubjects: (dept, sem) => {
@@ -1022,10 +1253,27 @@ export const api = {
   getAuditLogs: (search = '') => request(`/admin/audit-logs?search=${encodeURIComponent(search)}`),
 
   // 10. AI Campus Assistant
-  askChatbot: (message, history = [], context = {}, user = null) =>
+  // Never transmit authoritative user/role/student records — backend derives identity strictly from JWT
+  askChatbot: (message, history = [], context = {}) =>
     request('/chatbot/query', {
       method: 'POST',
-      body: JSON.stringify({ message, history, context, user }),
+      body: JSON.stringify({
+        message,
+        history: Array.isArray(history)
+          ? history
+              .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+              .slice(-8)
+              .map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }))
+          : [],
+        context: context && typeof context === 'object'
+          ? {
+              page: context.page ? String(context.page).slice(0, 100) : undefined,
+              tab: context.tab ? String(context.tab).slice(0, 100) : undefined,
+              branch: context.branch ? String(context.branch).slice(0, 50) : undefined,
+              semester: context.semester ? String(context.semester).slice(0, 30) : undefined,
+            }
+          : {},
+      }),
     }),
 
   // 11. Autonomous Examination Management (CoE)

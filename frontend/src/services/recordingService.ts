@@ -13,49 +13,39 @@ const API_BASE_URL = "http://127.0.0.1:7400"
 const FALLBACK_RECORDINGS: ClassSessionRecordingItem[] = [
   {
     id: "rec-cs501-1",
-    session_id: "sess-cs501-nov13",
-    course: "B.Tech CSE",
+    schedule_id: "sess-cs501-nov13",
+    course_code: "CS501",
+    course_name: "Data Structures & Algorithms",
     section: "A",
-    subject_code: "CS501",
-    subject_name: "Data Structures & Algorithms",
-    faculty_name: "Dr. S. Mohanty",
-    classroom: "LH-301",
-    camera_id: "cam-cs-301",
-    camera_name: "Front Smart CCTV - Room LH-301",
-    date: new Date().toISOString().slice(0, 10),
+    session_date: new Date().toISOString().slice(0, 10),
     start_time: "09:00",
     end_time: "10:00",
-    duration_seconds: 3600,
+    classroom: "LH-301",
+    camera_id: "cam-cs-301",
     file_size_bytes: 524288000,
-    video_url: null,
+    duration_seconds: 3600,
+    format: "mp4",
     status: "ready",
-    fps: 30,
-    resolution: "1920x1080",
+    retention_days: 30,
     created_at: new Date(Date.now() - 7200000).toISOString(),
-    retention_expires_at: new Date(Date.now() + 86400000 * 30).toISOString(),
   },
   {
     id: "rec-cs502-1",
-    session_id: "sess-cs502-nov13",
-    course: "B.Tech CSE",
+    schedule_id: "sess-cs502-nov13",
+    course_code: "CS502",
+    course_name: "Operating Systems",
     section: "B",
-    subject_code: "CS502",
-    subject_name: "Operating Systems",
-    faculty_name: "Dr. R. K. Nayak",
-    classroom: "LH-302",
-    camera_id: "cam-cs-302",
-    camera_name: "Front Smart CCTV - Room LH-302",
-    date: new Date().toISOString().slice(0, 10),
+    session_date: new Date().toISOString().slice(0, 10),
     start_time: "11:15",
     end_time: "12:15",
-    duration_seconds: 3600,
+    classroom: "LH-302",
+    camera_id: "cam-cs-302",
     file_size_bytes: 498000000,
-    video_url: null,
+    duration_seconds: 3600,
+    format: "mp4",
     status: "ready",
-    fps: 30,
-    resolution: "1920x1080",
+    retention_days: 30,
     created_at: new Date(Date.now() - 3600000).toISOString(),
-    retention_expires_at: new Date(Date.now() + 86400000 * 30).toISOString(),
   }
 ]
 
@@ -175,11 +165,28 @@ export class RecordingService {
       return await this.client.get<RetentionPolicyStats>("/recordings/retention-settings")
     } catch {
       return {
-        retention_days: 30,
-        total_storage_used_bytes: 42949672960,
-        available_disk_space_bytes: 214748364800,
-        auto_purge_enabled: true
-      } as any
+        default_retention_days: 30,
+        active_recordings_count: FALLBACK_RECORDINGS.length,
+        storage_used_bytes: 42949672960,
+        storage_used_mb: 40960,
+        storage_directory: "/recordings",
+      }
+    }
+  }
+
+  async updateRetentionPolicy(retentionDays: number) {
+    try {
+      return await this.client.post<{
+        success: boolean
+        new_retention_days: number
+        pruned_recordings_count: number
+      }>("/recordings/retention-settings", { retention_days: retentionDays })
+    } catch {
+      return {
+        success: true,
+        new_retention_days: retentionDays,
+        pruned_recordings_count: 0,
+      }
     }
   }
 }

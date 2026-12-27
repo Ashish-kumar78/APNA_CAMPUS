@@ -745,47 +745,115 @@ export class HodService {
   }
 
   /**
-   * 16. Faculty Subject Allocations
+   * 15b. Real Database-Backed Department Faculty Directory
    */
-  async getFacultyAllocations(deptCode: string = 'CSE', filter?: any) {
-    let dbAssignments: any[] = [];
-    try {
-      dbAssignments = await this.prisma.facultyAssignment.findMany({
-        include: {
-          courseOffering: true,
-          faculty: true,
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-    } catch {}
+  async getDepartmentFacultyDirectory(deptCode?: string) {
+    const clean = String(deptCode || '').trim();
+    const list = await this.prisma.faculty.findMany({
+      where: clean
+        ? {
+            OR: [
+              { department: { contains: clean, mode: 'insensitive' } },
+              ...(clean.toUpperCase() === 'CSE' ? [{ department: { contains: 'Computer Science', mode: 'insensitive' as const } }] : []),
+              ...(clean.toUpperCase() === 'ECE' ? [{ department: { contains: 'Electronics', mode: 'insensitive' as const } }] : []),
+              ...(clean.toUpperCase() === 'ME' ? [{ department: { contains: 'Mechanical', mode: 'insensitive' as const } }] : []),
+              ...(clean.toUpperCase() === 'CE' ? [{ department: { contains: 'Civil', mode: 'insensitive' as const } }] : []),
+              ...(clean.toUpperCase() === 'EE' ? [{ department: { contains: 'Electrical', mode: 'insensitive' as const } }] : []),
+            ],
+          }
+        : undefined,
+      include: {
+        user: { select: { isActive: true, isActivated: true } },
+        courseAssignments: { include: { courseOffering: true } },
+      },
+      orderBy: { name: 'asc' },
+    });
 
-    const defaultAllocations = [
-      { id: 'fa-1', subjectCode: 'CS501', subjectName: 'Data Structures & Algorithms', course: 'B.Tech', branch: 'CSE', academicYear: '2026-27', semester: 'Semester 5', section: 'Section A', facultyName: 'Dr. S. Mohanty', facultyId: 'FAC-042', role: 'Lead Instructor', allocatedHours: 4 },
-      { id: 'fa-1b', subjectCode: 'CS501', subjectName: 'Data Structures & Algorithms', course: 'B.Tech', branch: 'CSE', academicYear: '2026-27', semester: 'Semester 5', section: 'Section B', facultyName: 'Dr. S. Mohanty', facultyId: 'FAC-042', role: 'Lead Instructor', allocatedHours: 4 },
-      { id: 'fa-2', subjectCode: 'CS502', subjectName: 'Operating Systems', course: 'B.Tech', branch: 'CSE', academicYear: '2026-27', semester: 'Semester 5', section: 'Section A', facultyName: 'Prof. R. K. Jena', facultyId: 'FAC-018', role: 'Lead Instructor', allocatedHours: 4 },
-      { id: 'fa-3', subjectCode: 'CS503', subjectName: 'Database Management Systems', course: 'B.Tech', branch: 'CSE', academicYear: '2026-27', semester: 'Semester 5', section: 'Section B', facultyName: 'Dr. M. R. Senapati', facultyId: 'FAC-029', role: 'Lead Instructor', allocatedHours: 4 },
-      { id: 'fa-4', subjectCode: 'CS504', subjectName: 'Design & Analysis of Algorithms', course: 'B.Tech', branch: 'CSE', academicYear: '2026-27', semester: 'Semester 5', section: 'Section C', facultyName: 'Prof. S. K. Swain', facultyId: 'FAC-035', role: 'Lead Instructor', allocatedHours: 4 },
-      { id: 'fa-5', subjectCode: 'CS505', subjectName: 'Artificial Intelligence & Systems', course: 'B.Tech', branch: 'CSE', academicYear: '2026-27', semester: 'Semester 5', section: 'Section A', facultyName: 'Dr. P. Mohapatra', facultyId: 'FAC-044', role: 'Lead Instructor', allocatedHours: 4 },
-    ];
+    const data = list.map((f) => {
+      const totalHours = f.courseAssignments.reduce((s, a) => s + (a.allocatedHours || 0), 0);
+      return {
+        id: f.employeeId,
+        dbId: f.id,
+        employeeId: f.employeeId,
+        name: f.name,
+        email: f.email,
+        phone: f.phone || '',
+        department: f.department,
+        designation: f.designation,
+        status: f.status,
+        accountActive: f.user?.isActive ?? false,
+        accountActivated: f.user?.isActivated ?? false,
+        assignedSubjectsCount: new Set(f.courseAssignments.map((a) => a.courseOffering.subjectCode)).size,
+        assignedSectionsCount: f.courseAssignments.length,
+        totalTeachingHours: totalHours,
+        isUnassigned: f.courseAssignments.length === 0,
+      };
+    });
 
-    let list = dbAssignments && dbAssignments.length > 0
-      ? dbAssignments.map((a) => ({
-          id: a.id,
-          subjectCode: a.courseOffering.subjectCode,
-          subjectName: a.courseOffering.subjectName,
-          course: a.courseOffering.department === 'CSE' ? 'B.Tech' : a.courseOffering.department,
-          branch: a.courseOffering.department,
-          academicYear: a.academicYear,
-          semester: a.courseOffering.semester,
-          section: a.section,
-          facultyName: a.faculty.name,
-          facultyId: a.faculty.employeeId,
-          role: a.role,
-          allocatedHours: a.allocatedHours,
-        }))
-      : defaultAllocations;
+    return {
+      success: true,
+      department: clean || 'ALL',
+      count: data.length,
+      activeCount: data.filter((d) => d.status.toLowerCase() === 'active').length,
+      unassignedCount: data.filter((d) => d.isUnassigned).length,
+      data,
+    };
+  }
 
-    // Apply filtering
+  /**
+   * 15c. Unassigned Course Offerings for Department
+   */
+  async getUnassignedOfferings(deptCode?: string) {
+    const clean = String(deptCode || '').trim();
+    const offerings = await this.prisma.courseOffering.findMany({
+      where: {
+        ...(clean ? { department: { contains: clean, mode: 'insensitive' } } : {}),
+        facultyAssignments: { none: {} },
+      },
+      include: { programme: true },
+      orderBy: [{ semester: 'asc' }, { subjectCode: 'asc' }],
+    });
+    return { success: true, count: offerings.length, data: offerings };
+  }
+
+  /**
+   * 16. Faculty Subject Allocations (STRICTLY DB-BACKED & DEPARTMENT-SCOPED)
+   */
+  async getFacultyAllocations(deptCode: string = '', filter?: any) {
+    const clean = String(deptCode || '').trim();
+    const dbAssignments = await this.prisma.facultyAssignment.findMany({
+      where: clean
+        ? {
+            OR: [
+              { courseOffering: { department: { contains: clean, mode: 'insensitive' } } },
+              { faculty: { department: { contains: clean, mode: 'insensitive' } } },
+            ],
+          }
+        : undefined,
+      include: {
+        courseOffering: { include: { programme: true } },
+        faculty: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    let list = dbAssignments.map((a) => ({
+      id: a.id,
+      subjectCode: a.courseOffering.subjectCode,
+      subjectName: a.courseOffering.subjectName,
+      course: a.courseOffering.programme?.name || null,
+      branch: a.courseOffering.department,
+      academicYear: a.academicYear,
+      semester: a.courseOffering.semester,
+      section: a.section,
+      facultyName: a.faculty.name,
+      facultyId: a.faculty.employeeId,
+      facultyDepartment: a.faculty.department,
+      isCrossDepartment: a.faculty.department.toLowerCase() !== a.courseOffering.department.toLowerCase(),
+      role: a.role,
+      allocatedHours: a.allocatedHours,
+    }));
+
     if (filter?.semester && filter.semester !== 'ALL') {
       list = list.filter((a) => a.semester.toLowerCase() === filter.semester.toLowerCase());
     }
@@ -807,89 +875,100 @@ export class HodService {
   }
 
   /**
-   * 17. Allocate Existing Faculty to Existing Subject & Section
+   * 17. Allocate Existing Faculty to Existing Subject & Section (No fabricated fallback!)
    */
   async allocateFacultySubject(data: {
     facultyId: string;
     subjectCode: string;
+    subjectName?: string;
+    department?: string;
     section: string;
     semester: string;
     academicYear?: string;
     role?: string;
     allocatedHours?: number;
-  }, actor = 'HOD CSE') {
-    let faculty = await this.prisma.faculty.findFirst({
+  }, actor = 'HOD') {
+    const faculty = await this.prisma.faculty.findFirst({
       where: {
         OR: [
           { id: data.facultyId },
           { employeeId: data.facultyId },
-          { name: { contains: data.facultyId, mode: 'insensitive' } },
+          { email: { equals: data.facultyId, mode: 'insensitive' } },
         ],
       },
     });
-
     if (!faculty) {
-      faculty = await this.prisma.faculty.findFirst();
+      throw new NotFoundException(`Faculty member '${data.facultyId}' not found.`);
+    }
+    if (faculty.status.toLowerCase() !== 'active') {
+      throw new BadRequestException(`Faculty '${faculty.employeeId}' is inactive and cannot be assigned new offerings.`);
+    }
+
+    const code = String(data.subjectCode || '').toUpperCase().trim();
+    const sem = String(data.semester || '').trim();
+    const yr = String(data.academicYear || '2026-27').trim();
+    if (!code || !sem) {
+      throw new BadRequestException('Subject code and semester are required.');
     }
 
     let offering = await this.prisma.courseOffering.findFirst({
-      where: {
-        subjectCode: data.subjectCode.toUpperCase().trim(),
-        semester: data.semester,
-      },
+      where: { subjectCode: code, semester: sem, academicYear: yr },
     });
 
-    if (!offering && faculty) {
+    if (!offering) {
       offering = await this.prisma.courseOffering.create({
         data: {
-          subjectCode: data.subjectCode.toUpperCase().trim(),
-          subjectName: data.subjectCode,
-          department: faculty.department || 'CSE',
-          semester: data.semester,
-          academicYear: data.academicYear || '2026-27',
+          subjectCode: code,
+          subjectName: data.subjectName?.trim() || code,
+          department: data.department?.trim() || faculty.department,
+          semester: sem,
+          academicYear: yr,
           credits: 4,
           type: 'Theory + Lab',
         },
       });
     }
 
-    if (offering && faculty) {
-      await this.prisma.facultyAssignment.upsert({
-        where: {
-          courseOfferingId_facultyId_section: {
-            courseOfferingId: offering.id,
-            facultyId: faculty.id,
-            section: data.section || 'Section A',
-          },
-        },
-        update: {
-          role: data.role || 'Lead Instructor',
-          allocatedHours: data.allocatedHours || 4,
-        },
-        create: {
+    const assignment = await this.prisma.facultyAssignment.upsert({
+      where: {
+        courseOfferingId_facultyId_section: {
           courseOfferingId: offering.id,
           facultyId: faculty.id,
           section: data.section || 'Section A',
-          academicYear: data.academicYear || '2026-27',
-          role: data.role || 'Lead Instructor',
-          allocatedHours: data.allocatedHours || 4,
         },
-      });
-    }
-
-    this.logAudit({
-      actor,
-      role: 'HOD',
-      action: 'Allocated Faculty to Subject & Section',
-      target: `${faculty?.name || data.facultyId} → ${data.subjectCode} (${data.semester} ${data.section})`,
-      oldValue: 'Unassigned',
-      newValue: `${data.role || 'Lead Instructor'} (${data.allocatedHours || 4} hrs/wk)`,
+      },
+      update: {
+        role: data.role || 'Lead Instructor',
+        allocatedHours: data.allocatedHours || 4,
+      },
+      create: {
+        courseOfferingId: offering.id,
+        facultyId: faculty.id,
+        section: data.section || 'Section A',
+        academicYear: yr,
+        role: data.role || 'Lead Instructor',
+        allocatedHours: data.allocatedHours || 4,
+      },
+      include: { courseOffering: true, faculty: true },
     });
+
+    await this.prisma.auditLog.create({
+      data: {
+        user: actor,
+        role: 'HOD',
+        action: 'FACULTY_ASSIGNMENT:ALLOCATED',
+        target: `${faculty.employeeId}->${code}`,
+        newValue: JSON.stringify({ facultyEmployeeId: faculty.employeeId, subjectCode: code, semester: sem, section: data.section || 'Section A', allocatedHours: data.allocatedHours || 4 }),
+        status: 'SUCCESS',
+        changedAt: new Date().toISOString(),
+        reason: `Allocated ${faculty.name} (${faculty.employeeId}) to ${code} (${sem}, ${data.section || 'Section A'})`,
+      },
+    }).catch(() => {});
 
     return {
       success: true,
-      message: `Faculty allocation saved: ${faculty?.name || data.facultyId} allocated to ${data.subjectCode} (${data.section}).`,
-      data,
+      message: `Faculty allocation saved: ${faculty.name} allocated to ${code} (${data.section || 'Section A'}).`,
+      data: assignment,
     };
   }
 }

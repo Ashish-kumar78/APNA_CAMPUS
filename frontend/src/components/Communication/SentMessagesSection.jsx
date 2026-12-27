@@ -2,6 +2,7 @@
 // Sent Messages Section: Dispatched Communications Ledger, Read/Unread Stats & Message Detail Inspection
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import {
   Send, Search, Filter, Eye, Paperclip, Users, CheckCheck,
   Calendar, Clock, AlertCircle, FileText, ChevronRight, X, ArrowUpRight
@@ -248,7 +249,7 @@ export default function SentMessagesSection({ onOpenComposer }) {
                 <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Message Content</h4>
                 <div
                   className="prose text-sm text-slate-700 leading-relaxed"
-                  dangerouslySetInnerHTML={{ __html: selectedMessage.body }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedMessage.body) }}
                 />
               </div>
 

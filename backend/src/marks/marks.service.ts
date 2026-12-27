@@ -1,11 +1,33 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { canApproveMarksSubmission } from '../rbac/rbac';
+
+const ALLOWED_ASSESSMENT_FIELDS = new Set([
+  'modular1',
+  'modular2',
+  'quiz1',
+  'quiz2',
+  'quiz3',
+  'quiz4',
+  'quiz5',
+  'quiz6',
+  'assignment1',
+  'assignment2',
+  'surpriseTest1',
+  'surpriseTest2',
+  'labWork',
+]);
 
 @Injectable()
 export class MarksService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getStudentMarks(rollNumberOrId: string) {
+  async getStudentMarks(rollNumberOrId: string, options?: { approvedOnly?: boolean }) {
     const marks = await this.prisma.assessmentMark.findMany({
       where: {
         OR: [
@@ -15,7 +37,22 @@ export class MarksService {
       },
     });
 
-    return marks;
+    if (!options?.approvedOnly) {
+      return marks;
+    }
+
+    // Students may view ONLY marks whose subject/section submission has been HOD/Exam-approved
+    const approvedEntries = await this.prisma.approvalQueue.findMany({
+      where: { status: 'Approved' },
+      select: { subjectCode: true, section: true },
+    });
+    const approvedSet = new Set(
+      approvedEntries.map((e) => `${e.subjectCode}::${e.section}`.toLowerCase()),
+    );
+
+    return marks.filter((m) =>
+      approvedSet.has(`${m.subjectCode}::${m.section}`.toLowerCase()),
+    );
   }
 
   async getSectionMarks(subjectCode: string, section = 'Section A') {
@@ -76,9 +113,19 @@ export class MarksService {
       });
     }
 
+    if (!ALLOWED_ASSESSMENT_FIELDS.has(data.assessment)) {
+      throw new BadRequestException(
+        `Invalid assessment field "${data.assessment}".`,
+      );
+    }
+    const numericScore = Number(data.score);
+    if (!Number.isFinite(numericScore) || numericScore < 0 || numericScore > 100) {
+      throw new BadRequestException('Assessment score must be a valid number between 0 and 100.');
+    }
+
     const oldMark = (existing as any)[data.assessment] ?? 0;
     const updatePayload: any = {
-      [data.assessment]: Number(data.score),
+      [data.assessment]: numericScore,
     };
 
     // Recalculate total
@@ -166,28 +213,39 @@ export class MarksService {
     });
   }
 
-  async approveQueueItem(id: string) {
+  async approveQueueItem(id: string, actor?: { id?: string; name?: string; role?: string }) {
+    const existing = await this.prisma.approvalQueue.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('Marks submission not found.');
+    }
+
+    if (actor && !canApproveMarksSubmission(actor, (existing as any).submittedByUserId)) {
+      throw new ForbiddenException('You are not authorized to approve this marks submission.');
+    }
+
     const updated = await this.prisma.approvalQueue.update({
       where: { id },
       data: {
         status: 'Approved',
         reviewedAt: 'Today, ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        hodRemarks: 'Approved by HOD. Verified continuous internal assessment components.',
+        hodRemarks: `Approved by ${actor?.name || 'HOD'}. Verified continuous internal assessment components.`,
       },
     });
 
     // Create audit log
     await this.prisma.auditLog.create({
       data: {
-        user: 'Dr. P. K. Pattnaik (HOD)',
-        role: 'HOD',
+        user: actor?.name || 'Authorized Approver',
+        role: actor?.role || 'HOD',
+        action: 'MARKS:MARKS_APPROVED',
+        target: updated.id,
         targetStudent: `Whole ${updated.section}`,
         subject: updated.subject,
         assessment: 'Internal Review',
-        oldMark: 'Pending',
+        oldMark: existing.status,
         newMark: 'Approved',
         changedAt: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
-        reason: `HOD approved finalized internal marks for ${updated.semester} ${updated.section}`,
+        reason: `Approved finalized internal marks for ${updated.semester} ${updated.section}`,
       },
     });
 

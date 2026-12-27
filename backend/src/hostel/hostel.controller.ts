@@ -1,7 +1,9 @@
 import { Controller, Get, Post, Patch, Delete, Put, Body, Param, Query, UseGuards, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
 import { HostelService } from './hostel.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { normalizeRole } from '../rbac/rbac';
 
@@ -645,7 +647,10 @@ export class HostelController {
   }
 
   @Put('mess-menu')
-  @ApiOperation({ summary: 'Update daily mess meal menu items (Hostel Admin / Warden)' })
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.HOSTEL, Role.WARDEN, Role.MESS_MANAGER, Role.ADMIN, Role.SUPER_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update daily mess meal menu items (Hostel Admin / Warden / Mess Manager)' })
   async updateDailyMessMenu(@Body() payload: { day: string; mealType: string; items: string; time?: string; calories?: string }) {
     const data = await this.hostelService.updateDailyMessMenu(payload);
     return { success: true, message: 'Mess menu updated successfully.', data };

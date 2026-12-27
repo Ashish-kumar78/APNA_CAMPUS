@@ -12,6 +12,9 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { Public } from '../auth/public.decorator';
+import { Roles } from '../auth/roles.decorator';
+import { Role } from '@prisma/client';
 import { BonafideService } from './bonafide.service';
 import {
   CreateBonafideDto,
@@ -55,6 +58,7 @@ export class BonafideController {
    */
   @Get('queue')
   @UseGuards(JwtAuthGuard)
+  @Roles(Role.PLACEMENT, Role.SCHOLARSHIP, Role.PRINCIPAL, Role.ADMIN, Role.SUPER_ADMIN, Role.ACCOUNTS)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get review queue for Placement, Scholarship Cell, or Principal' })
   async getReviewQueue(@CurrentUser() user: any, @Query() query: any) {
@@ -77,6 +81,7 @@ export class BonafideController {
   /**
    * 5. Public Verification of Certificate
    */
+  @Public()
   @Get('verify/:token')
   @ApiOperation({ summary: 'Verify an issued Bonafide Certificate by token' })
   async verifyCertificate(@Param('token') token: string) {

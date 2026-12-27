@@ -1,0 +1,30 @@
+# APNA CAMPUS — Isolated Disposable PostgreSQL Test Environment (Phase 0.4A.1)
+# Localhost-only binding, dedicated credentials, dedicated port, separate volume.
+# NEVER connect this service to Neon or any production database.
+
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: apna-campus-postgres-test
+    restart: "no"
+    environment:
+      POSTGRES_DB: ${TEST_POSTGRES_DB:-apna_campus_test}
+      POSTGRES_USER: ${TEST_POSTGRES_USER:-apna_test}
+      POSTGRES_PASSWORD: ${TEST_POSTGRES_PASSWORD:-apna_test_local_only}
+    ports:
+      - "127.0.0.1:${TEST_POSTGRES_PORT:-5439}:5432"
+    volumes:
+      - apna_campus_test_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TEST_POSTGRES_USER:-apna_test} -d ${TEST_POSTGRES_DB:-apna_campus_test}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    tmpfs:
+      - /tmp
+
+volumes:
+  apna_campus_test_pgdata:
+    name: apna_campus_test_pgdata
+

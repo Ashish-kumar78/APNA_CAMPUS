@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import {
   X,
   Send,
@@ -461,7 +462,7 @@ export default function MessageComposerModal({
               className="apna-rich-editor-box"
               contentEditable
               onInput={handleEditorInput}
-              dangerouslySetInnerHTML={{ __html: bodyHtml }}
+              dangerouslySetInnerHTML={{ __html: sanitizeHtml(bodyHtml) }}
               role="textbox"
               aria-multiline="true"
               placeholder="Type or format your institutional announcement here..."
@@ -479,7 +480,7 @@ export default function MessageComposerModal({
                 {heading && <div style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '8px' }}>{heading}</div>}
                 <div
                   className="preview-content-rendered"
-                  dangerouslySetInnerHTML={{ __html: bodyHtml || '<em>Message content will be formatted here...</em>' }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(bodyHtml || '<em>Message content will be formatted here...</em>') }}
                 />
               </div>
             )}

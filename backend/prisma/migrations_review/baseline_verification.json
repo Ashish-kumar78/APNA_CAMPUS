@@ -1,0 +1,10 @@
+{
+  "baselineBytes": 122956,
+  "expectedModels": 134,
+  "tablesInBaseline": 134,
+  "enumsInBaseline": 18,
+  "foreignKeysInBaseline": 65,
+  "indexesInBaseline": 228,
+  "missingFromBaseline": [],
+  "coveragePercent": 100
+}

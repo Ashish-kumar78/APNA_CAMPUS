@@ -20,10 +20,73 @@ import {
 export default function DocumentVerificationTab({
   applicants = [],
   onVerifyDocument,
+  onUploadDocument,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
+
+  // Upload UI State (Phase 1.1C real backend upload)
+  const [uploadApplicantId, setUploadApplicantId] = useState('');
+  const [uploadDocType, setUploadDocType] = useState('class10_marksheet');
+  const [uploadDragActive, setUploadDragActive] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadFeedback, setUploadFeedback] = useState(null);
+
+  const handleSelectedFile = (file) => {
+    if (!file) return;
+    const targetAppId = uploadApplicantId || applicants[0]?.id;
+    if (!targetAppId) {
+      setUploadFeedback({ type: 'error', text: 'Select an applicant before uploading a document.' });
+      return;
+    }
+    const allowedExt = uploadDocType === 'photo'
+      ? ['.jpg', '.jpeg', '.png', '.webp']
+      : ['.pdf', '.jpg', '.jpeg', '.png'];
+    const lowerName = String(file.name || '').toLowerCase();
+    if (!allowedExt.some((ext) => lowerName.endsWith(ext))) {
+      setUploadFeedback({ type: 'error', text: `Allowed file types: ${allowedExt.join(', ')}` });
+      return;
+    }
+    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      setUploadFeedback({ type: 'error', text: 'File must be between 1 byte and 5 MB.' });
+      return;
+    }
+    if (!onUploadDocument) {
+      setUploadFeedback({ type: 'error', text: 'Upload handler is not configured.' });
+      return;
+    }
+
+    setUploadBusy(true);
+    setUploadProgress(25);
+    setUploadFeedback(null);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        setUploadProgress(65);
+        await onUploadDocument(targetAppId, {
+          docType: uploadDocType,
+          fileName: file.name,
+          mimeType: file.type || (lowerName.endsWith('.pdf') ? 'application/pdf' : 'image/png'),
+          dataUrl: String(reader.result || ''),
+        });
+        setUploadProgress(100);
+        setUploadFeedback({ type: 'success', text: `Uploaded "${file.name}" securely to private storage.` });
+      } catch (err) {
+        setUploadProgress(0);
+        setUploadFeedback({ type: 'error', text: err?.message || 'Document upload failed.' });
+      } finally {
+        setUploadBusy(false);
+      }
+    };
+    reader.onerror = () => {
+      setUploadBusy(false);
+      setUploadProgress(0);
+      setUploadFeedback({ type: 'error', text: 'Failed to read selected file.' });
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Preview Modal State
   const [previewDocState, setPreviewDocState] = useState(null);
@@ -120,6 +183,87 @@ export default function DocumentVerificationTab({
           </p>
         </div>
       </div>
+
+      {/* Secure Document Upload Panel (Phase 1.1C) */}
+      {onUploadDocument && (
+        <div
+          onDragOver={(e) => { e.preventDefault(); setUploadDragActive(true); }}
+          onDragLeave={() => setUploadDragActive(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setUploadDragActive(false);
+            handleSelectedFile(e.dataTransfer?.files?.[0]);
+          }}
+          style={{
+            marginBottom: '16px',
+            padding: '14px 16px',
+            borderRadius: '12px',
+            border: uploadDragActive ? '2px dashed #2563eb' : '1px dashed #cbd5e1',
+            background: uploadDragActive ? '#eff6ff' : '#f8fafc',
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+              <select
+                value={uploadApplicantId || applicants[0]?.id || ''}
+                onChange={(e) => setUploadApplicantId(e.target.value)}
+                aria-label="Select applicant for document upload"
+                style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.8rem', background: '#fff' }}
+              >
+                {applicants.map((a) => (
+                  <option key={a.id} value={a.id}>{a.applicationNo} — {a.name}</option>
+                ))}
+              </select>
+              <select
+                value={uploadDocType}
+                onChange={(e) => setUploadDocType(e.target.value)}
+                aria-label="Select document type"
+                style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.8rem', background: '#fff' }}
+              >
+                <option value="photo">Student Photograph</option>
+                <option value="class10_marksheet">Class 10 Marksheet</option>
+                <option value="class12_marksheet">Class 12 Marksheet</option>
+                <option value="transfer_certificate">Transfer Certificate</option>
+                <option value="migration_certificate">Migration Certificate</option>
+                <option value="category_certificate">Category Certificate</option>
+              </select>
+            </div>
+            <label
+              style={{
+                padding: '7px 14px',
+                borderRadius: '8px',
+                background: uploadBusy ? '#94a3b8' : '#2563eb',
+                color: '#fff',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: uploadBusy ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {uploadBusy ? `Uploading ${uploadProgress}%...` : 'Upload / Drop File (Max 5 MB)'}
+              <input
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png,.webp"
+                disabled={uploadBusy}
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  handleSelectedFile(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </div>
+          {uploadBusy && (
+            <div style={{ marginTop: '8px', height: '4px', background: '#e2e8f0', borderRadius: '99px', overflow: 'hidden' }}>
+              <div style={{ width: `${uploadProgress}%`, height: '100%', background: '#2563eb', transition: 'width 0.2s' }} />
+            </div>
+          )}
+          {uploadFeedback && (
+            <div style={{ marginTop: '8px', fontSize: '0.78rem', fontWeight: 600, color: uploadFeedback.type === 'error' ? '#dc2626' : '#059669' }}>
+              {uploadFeedback.text}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* KPI Ribbon */}
       <div className="adm-kpi-grid">

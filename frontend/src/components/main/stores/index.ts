@@ -45,6 +45,33 @@ export function useAttendanceStore() {
   };
 }
 
+export interface CctvAlert {
+  alert_type: string;
+  severity: 'info' | 'warning' | 'critical' | string;
+  message: string;
+  timestamp: string | number;
+}
+
+export interface ImageQualityState {
+  score: number;
+  status: 'green' | 'yellow' | 'red' | string;
+  is_ir_mode?: boolean;
+  enhancements_applied: string[];
+}
+
+export interface HeadcountSummary {
+  total: number;
+  present: number;
+  late: number;
+  absent: number;
+  unique_detected?: number;
+  successfully_identified?: number;
+  unknown_individuals?: number;
+  section_mismatches?: number;
+}
+
+let globalCctvAlerts: CctvAlert[] = [];
+
 export function useDetectionStore() {
   const [, setTick] = useState(0);
 
@@ -62,9 +89,27 @@ export function useDetectionStore() {
       globalActiveCameraId = id;
       notify();
     },
-    cctvAlerts: [],
-    headcountSummary: { total: 32, present: 28, late: 2, absent: 2 },
-    imageQuality: { score: 96, status: 'green' },
+    cctvAlerts: globalCctvAlerts,
+    dismissCctvAlert: (timestamp: string | number) => {
+      globalCctvAlerts = globalCctvAlerts.filter((a) => a.timestamp !== timestamp);
+      notify();
+    },
+    headcountSummary: {
+      total: 32,
+      present: 28,
+      late: 2,
+      absent: 2,
+      unique_detected: 30,
+      successfully_identified: 28,
+      unknown_individuals: 0,
+      section_mismatches: 0,
+    } as HeadcountSummary,
+    imageQuality: {
+      score: 0.96,
+      status: 'green',
+      is_ir_mode: false,
+      enhancements_applied: [],
+    } as ImageQualityState,
   };
 }
 

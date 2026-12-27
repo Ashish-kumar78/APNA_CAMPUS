@@ -1,14 +1,21 @@
 // Apna Campus ERP — Enterprise Canteen & Mess Operations Controller
-import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards, UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
 import { CanteenService } from './canteen.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { normalizeRole } from '../rbac/rbac';
 import { MealType } from './canteen.types';
 
 @ApiTags('Smart Canteen & Mess Enterprise')
 @Controller('canteen')
+@UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
+@Roles(Role.CANTEEN, Role.MESS_MANAGER, Role.HOSTEL, Role.WARDEN, Role.ADMIN, Role.SUPER_ADMIN, Role.ACCOUNTS)
+@ApiBearerAuth()
 export class CanteenController {
   constructor(private readonly canteenService: CanteenService) {}
 
@@ -30,7 +37,8 @@ export class CanteenController {
     @Query('page') page?: number,
     @Query('limit') limit?: number,
   ) {
-    const role = user?.role ? normalizeRole(user.role) : 'canteen';
+    if (!user?.role) throw new UnauthorizedException('Authentication required.');
+    const role = normalizeRole(user.role);
     return this.canteenService.getHostellers(
       { search, status, feeStatus, hostel, room, branch, academicYear, page, limit },
       role
@@ -38,6 +46,7 @@ export class CanteenController {
   }
 
   @Get('hostellers/fee-status')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.ACCOUNTS)
   @ApiOperation({ summary: 'Get hostel accommodation fee status (Super Admin, Admin, Accounts only)' })
   async getHostelFeeStatus(
     @CurrentUser() user: any,
@@ -45,14 +54,16 @@ export class CanteenController {
     @Query('status') status?: string,
     @Query('hostel') hostel?: string,
   ) {
-    const role = user?.role ? normalizeRole(user.role) : 'super_admin';
+    if (!user?.role) throw new UnauthorizedException('Authentication required.');
+    const role = normalizeRole(user.role);
     return this.canteenService.getHostelFeeStatus({ search, status, hostel }, role);
   }
 
   @Get('hostellers/:studentId')
   @ApiOperation({ summary: 'Get full hosteller details' })
   async getHostellerById(@CurrentUser() user: any, @Param('studentId') studentId: string) {
-    const role = user?.role ? normalizeRole(user.role) : 'canteen';
+    if (!user?.role) throw new UnauthorizedException('Authentication required.');
+    const role = normalizeRole(user.role);
     return this.canteenService.getHostellerById(studentId, role);
   }
 

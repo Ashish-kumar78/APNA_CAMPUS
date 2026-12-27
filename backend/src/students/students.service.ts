@@ -5,46 +5,156 @@ import { PrismaService } from '../prisma/prisma.service';
 export class StudentsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getAllStudents(query?: { search?: string; department?: string; semester?: string; section?: string; status?: string; unallocatedOnly?: boolean }) {
-    const where: any = {};
+  async getAllStudents(query?: {
+    search?: string;
+    department?: string;
+    semester?: string;
+    section?: string;
+    status?: string;
+    unallocatedOnly?: boolean;
+    page?: number;
+    limit?: number;
+  }) {
+    const andFilters: any[] = [];
 
     if (query?.unallocatedOnly || query?.section === 'UNALLOCATED' || query?.status === 'Pending Section Allocation') {
-      where.OR = [
-        { section: 'Pending Section Allocation' },
-        { status: 'Pending Section Allocation' },
-      ];
+      andFilters.push({
+        OR: [
+          { section: 'Pending Section Allocation' },
+          { status: 'Pending Section Allocation' },
+        ],
+      });
     } else {
       if (query?.status && query.status !== 'All') {
-        where.status = query.status;
+        andFilters.push({ status: query.status });
       }
       if (query?.section && query.section !== 'All') {
-        where.section = query.section;
+        andFilters.push({ section: query.section });
       }
     }
 
     if (query?.semester && query.semester !== 'All') {
-      where.semester = query.semester;
+      andFilters.push({ semester: query.semester });
     }
     if (query?.department && query.department !== 'All') {
-      where.OR = [
-        { deptCode: query.department },
-        { department: query.department },
-      ];
+      andFilters.push({
+        OR: [
+          { deptCode: query.department },
+          { department: query.department },
+        ],
+      });
     }
     if (query?.search) {
       const q = query.search.trim();
-      where.OR = [
-        { name: { contains: q, mode: 'insensitive' } },
-        { rollNumber: { contains: q, mode: 'insensitive' } },
-        { studentId: { contains: q, mode: 'insensitive' } },
-        { email: { contains: q, mode: 'insensitive' } },
-      ];
+      andFilters.push({
+        OR: [
+          { name: { contains: q, mode: 'insensitive' } },
+          { rollNumber: { contains: q, mode: 'insensitive' } },
+          { studentId: { contains: q, mode: 'insensitive' } },
+          { email: { contains: q, mode: 'insensitive' } },
+        ],
+      });
     }
+
+    const where = andFilters.length > 0 ? { AND: andFilters } : {};
+    const take = query?.limit && Number.isFinite(query.limit) && query.limit > 0 ? Math.min(query.limit, 500) : undefined;
+    const skip = take && query?.page && query.page > 1 ? (query.page - 1) * take : undefined;
 
     return this.prisma.student.findMany({
       where,
+      include: {
+        user: { select: { id: true, isActive: true, isActivated: true, lastLogin: true } },
+        programme: { select: { id: true, code: true, name: true } },
+      },
       orderBy: { rollNumber: 'asc' },
+      ...(take ? { take, skip } : {}),
     });
+  }
+
+  async getStudentManagementStats() {
+    const [total, active, inactive, pendingAdmissions, pendingActivation, byDept, bySem, recent] = await Promise.all([
+      this.prisma.student.count(),
+      this.prisma.student.count({ where: { status: 'Active' } }),
+      this.prisma.student.count({ where: { status: 'Inactive' } }),
+      this.prisma.applicant.count({ where: { status: { in: ['APPLIED', 'VERIFIED', 'APPROVED'] } } }),
+      this.prisma.user.count({ where: { role: 'STUDENT', isActivated: false, isActive: true } }),
+      this.prisma.student.groupBy({ by: ['deptCode'], _count: { id: true } }),
+      this.prisma.student.groupBy({ by: ['semester'], _count: { id: true } }),
+      this.prisma.student.findMany({
+        take: 10,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          studentId: true,
+          rollNumber: true,
+          name: true,
+          deptCode: true,
+          department: true,
+          semester: true,
+          section: true,
+          status: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    return {
+      totalStudents: total,
+      activeStudents: active,
+      inactiveStudents: inactive,
+      pendingAdmissions,
+      pendingActivation,
+      departmentCounts: byDept.map((d) => ({ deptCode: d.deptCode, count: d._count.id })),
+      semesterCounts: bySem.map((s) => ({ semester: s.semester, count: s._count.id })),
+      recentlyAdmitted: recent,
+    };
+  }
+
+  async deactivateStudent(id: string) {
+    const student = await this.prisma.student.findFirst({
+      where: { OR: [{ id }, { studentId: id }, { rollNumber: id }] },
+    });
+    if (!student) throw new NotFoundException('Student record not found.');
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.student.update({
+        where: { id: student.id },
+        data: { status: 'Inactive' },
+      });
+      if (student.userId) {
+        await tx.user.update({
+          where: { id: student.userId },
+          data: { isActive: false },
+        });
+      }
+      return updated;
+    });
+  }
+
+  async exportStudentsCsv(query?: { department?: string; semester?: string; section?: string; status?: string }) {
+    const rows = await this.getAllStudents(query);
+    const cell = (v: unknown) => {
+      const s = String(v ?? '');
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const header = ['Student ID', 'Roll Number', 'Name', 'Email', 'Department', 'Dept Code', 'Semester', 'Section', 'Status', 'Account Activated'];
+    const lines = [header.map(cell).join(',')];
+    for (const r of rows) {
+      lines.push([
+        r.studentId,
+        r.rollNumber,
+        r.name,
+        r.email,
+        r.department,
+        r.deptCode,
+        r.semester,
+        r.section,
+        r.status,
+        r.user?.isActivated ? 'Yes' : 'No',
+      ].map(cell).join(','));
+    }
+    return lines.join('\n');
   }
 
   async getProfile(userIdOrRoll: string) {
@@ -74,25 +184,25 @@ export class StudentsService {
       throw new NotFoundException('Student profile not found.');
     }
 
-    // 1. Authentic attendance calculation
+    // 1. Authentic attendance calculation (NEVER fabricate 92% / 120 / 110)
     const attRecords = student.attendanceRecords || [];
     const totalHeld = attRecords.reduce((sum, r) => sum + (r.held || 0), 0);
     const totalAttended = attRecords.reduce((sum, r) => sum + (r.attended || 0), 0);
     const hasAttendance = attRecords.length > 0 && totalHeld > 0;
-    const attendancePercentage = hasAttendance ? Math.round((totalAttended / totalHeld) * 100) : 92;
-    const finalHeld = hasAttendance ? totalHeld : 120;
-    const finalAttended = hasAttendance ? totalAttended : 110;
+    const attendancePercentage = hasAttendance ? Math.round((totalAttended / totalHeld) * 100) : null;
+    const finalHeld = hasAttendance ? totalHeld : 0;
+    const finalAttended = hasAttendance ? totalAttended : 0;
 
-    // 2. Authentic academic marks & CGPA
+    // 2. Authentic academic marks & CGPA (NEVER fabricate 8.42)
     const studentMarks = student.marks || [];
     const hasMarks = studentMarks.length > 0 && studentMarks.some((m) => (m.totalMarks || 0) > 0 || (m.finalWeightage || 0) > 0);
-    const resolvedCgpa = hasMarks ? (student.cgpa || 8.42) : (student.cgpa || 8.42);
+    const resolvedCgpa = hasMarks && student.cgpa > 0 ? student.cgpa : null;
 
-    // 3. Resolve Academic Advisor & Mentor
-    let classAdvisor = 'Dr. S. Mohanty';
-    let classAdvisorEmail = 's.mohanty@apnacampus.edu.in';
-    let classAdvisorPhone = '+91 94371 82910';
-    let classAdvisorDesignation = 'Associate Professor & Class Advisor';
+    // 3. Resolve Academic Advisor & Mentor from DB only (no hardcoded fallback)
+    let classAdvisor: string | null = null;
+    let classAdvisorEmail: string | null = null;
+    let classAdvisorPhone: string | null = null;
+    let classAdvisorDesignation: string | null = null;
 
     try {
       const sectionRecord = await this.prisma.section.findFirst({
@@ -113,36 +223,24 @@ export class StudentsService {
         });
         if (advisorFaculty) {
           classAdvisor = advisorFaculty.name;
-          classAdvisorEmail = advisorFaculty.email || classAdvisorEmail;
-          classAdvisorPhone = advisorFaculty.phone || classAdvisorPhone;
-          classAdvisorDesignation = advisorFaculty.designation || classAdvisorDesignation;
+          classAdvisorEmail = advisorFaculty.email || null;
+          classAdvisorPhone = advisorFaculty.phone || null;
+          classAdvisorDesignation = advisorFaculty.designation || null;
         } else {
           classAdvisor = sectionRecord.facultyCoordinator;
-        }
-      } else {
-        const deptFaculty = await this.prisma.faculty.findFirst({
-          where: {
-            department: { contains: student.deptCode || 'Computer' },
-          },
-        });
-        if (deptFaculty) {
-          classAdvisor = deptFaculty.name;
-          classAdvisorEmail = deptFaculty.email || classAdvisorEmail;
-          classAdvisorPhone = deptFaculty.phone || classAdvisorPhone;
-          classAdvisorDesignation = deptFaculty.designation || classAdvisorDesignation;
         }
       }
     } catch {}
 
-    // 4. Authentic Enrolled Courses from Subject Registry / Course Offerings
+    // 4. Authentic Enrolled Courses from Course Offerings (NEVER fabricate fake subjects)
     let enrolledSubjects: any[] = [];
     try {
       const dbOfferings = await this.prisma.courseOffering.findMany({
         where: {
-          semester: student.semester || 'Semester 5',
+          semester: student.semester || 'Semester 1',
           OR: [
-            { department: student.deptCode || 'CSE' },
-            { department: student.department || 'CSE' },
+            { department: student.deptCode || '' },
+            { department: student.department || '' },
           ],
         },
         include: {
@@ -155,97 +253,89 @@ export class StudentsService {
         orderBy: { subjectCode: 'asc' },
       });
 
-      if (dbOfferings.length > 0) {
-        enrolledSubjects = dbOfferings.map((off) => {
-          const assignment =
-            off.facultyAssignments.find((a) => a.section === (student.section || 'Section A')) ||
-            off.facultyAssignments[0];
-          const facultyObj = assignment?.faculty;
+      enrolledSubjects = dbOfferings.map((off) => {
+        const studentSection = (student.section || '').trim().toLowerCase();
+        const assignment = off.facultyAssignments.find(
+          (a) => (a.section || '').trim().toLowerCase() === studentSection,
+        );
+        const facultyObj = assignment?.faculty;
 
-          return {
-            code: off.subjectCode,
-            name: off.subjectName,
-            credits: off.credits,
-            type: off.type,
-            department: off.department,
-            semester: off.semester,
-            academicSession: off.academicYear,
-            faculty: facultyObj?.name || 'Dr. P. Mohapatra',
-            facultyEmail: facultyObj?.email || 'faculty@apnacampus.edu.in',
-            facultyPhone: facultyObj?.phone || '+91 94371 82910',
-            facultyDesignation: facultyObj?.designation || 'Associate Professor',
-          };
-        });
-      }
+        return {
+          code: off.subjectCode,
+          name: off.subjectName,
+          credits: off.credits,
+          type: off.type,
+          department: off.department,
+          semester: off.semester,
+          section: student.section || 'Pending Section Allocation',
+          academicSession: off.academicYear,
+          faculty: facultyObj?.name || null,
+          facultyEmployeeId: facultyObj?.employeeId || null,
+          facultyEmail: facultyObj?.email || null,
+          facultyPhone: facultyObj?.phone || null,
+          facultyDesignation: facultyObj?.designation || null,
+          facultyDepartment: facultyObj?.department || null,
+          facultyStatus: facultyObj ? 'Assigned' : 'Faculty assignment pending',
+        };
+      });
     } catch {}
 
-    if (enrolledSubjects.length === 0) {
-      enrolledSubjects = [
-        { code: 'CS501', name: 'Artificial Intelligence', credits: 4, type: 'Theory', faculty: 'Dr. P. Mohapatra', facultyEmail: 'p.mohapatra@apnacampus.edu.in', facultyPhone: '+91 94370 11223', facultyDesignation: 'Professor & Head' },
-        { code: 'CS502', name: 'Machine Learning', credits: 4, type: 'Theory', faculty: 'Dr. S. Rath', facultyEmail: 's.rath@apnacampus.edu.in', facultyPhone: '+91 94372 33445', facultyDesignation: 'Associate Professor' },
-        { code: 'CS503', name: 'Cloud Computing', credits: 3, type: 'Theory', faculty: 'Prof. R. Nayak', facultyEmail: 'r.nayak@apnacampus.edu.in', facultyPhone: '+91 94373 55667', facultyDesignation: 'Assistant Professor' },
-        { code: 'CS504', name: 'Compiler Design', credits: 3, type: 'Theory', faculty: 'Dr. A. Panda', facultyEmail: 'a.panda@apnacampus.edu.in', facultyPhone: '+91 94374 77889', facultyDesignation: 'Associate Professor' },
-        { code: 'CS505', name: 'AI Lab', credits: 2, type: 'Lab', faculty: 'Dr. P. Mohapatra', facultyEmail: 'p.mohapatra@apnacampus.edu.in', facultyPhone: '+91 94370 11223', facultyDesignation: 'Professor & Head' },
-        { code: 'CS506', name: 'Project Work – Phase I', credits: 2, type: 'Project', faculty: 'Dr. S. Mohanty', facultyEmail: 's.mohanty@apnacampus.edu.in', facultyPhone: '+91 94371 82910', facultyDesignation: 'Associate Professor' },
-      ];
-    }
-
-    // 4. Accounts & Fee Module Integration: Live Fee Balances
-    const totalFees = 322600;
-    let paidFees = 194680;
+    // 5. Real Fee Balances from FeeTransaction / FeeStructure only (NEVER fabricate ₹322,600 / ₹194,680)
+    let totalFees: number | null = null;
+    let paidFees = 0;
+    let hasFeeRecords = false;
     try {
       const roll = student.rollNumber || student.studentId || userIdOrRoll;
-      const workflowTxns = await this.prisma.workflowRequest.findMany({
-        where: { workflowType: 'FEE_TRANSACTION' },
+      const txns = await this.prisma.feeTransaction.findMany({
+        where: { rollNumber: roll },
       });
-      const matching = workflowTxns
-        .map((r: any) => ({ ...(r.details || {}), status: r.status }))
-        .filter((t: any) => t.rollNumber === roll || t.studentName?.toLowerCase() === student.name?.toLowerCase());
-
-      const verified = matching.filter((t: any) =>
-        t.status === 'Paid' || t.status === 'Verified' || t.status === 'APPROVED' || t.status === 'Successful'
-      );
-      if (verified.length > 0) {
-        paidFees = verified.reduce((sum: number, t: any) => sum + (Number(t.amount) || 0), 0);
+      if (txns.length > 0) {
+        hasFeeRecords = true;
+        paidFees = txns
+          .filter((t) => t.status === 'Paid' || t.status === 'Verified' || t.status === 'Successful')
+          .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+        const dueSum = txns.reduce((sum, t) => sum + (Number(t.dueAmount) || 0), 0);
+        totalFees = paidFees + dueSum;
       }
     } catch {}
 
-    const dueFees = Math.max(0, totalFees - paidFees);
+    const dueFees = totalFees !== null ? Math.max(0, totalFees - paidFees) : null;
+    const isHosteller = Boolean(student.hostelName && student.roomNumber);
 
     return {
       ...student,
-      academicSession: student.academicYear || '2026–27',
-      course: student.programme?.name || 'Bachelor of Technology in Computer Science & Engineering',
-      department: student.department || 'Computer Science & Engineering',
-      branch: student.deptCode || 'CSE',
-      admissionBatch: (student as any).batch || '2023–2027',
-      currentSemester: student.semester || 'Semester 5',
-      section: student.section || 'Section A',
+      academicSession: student.academicYear || null,
+      course: student.programme?.name || student.department || null,
+      department: student.department || null,
+      branch: student.deptCode || null,
+      admissionBatch: student.academicYear || null,
+      currentSemester: student.semester || null,
+      section: student.section || null,
       classAdvisor,
       classAdvisorEmail,
       classAdvisorPhone,
       classAdvisorDesignation,
       attendance: attendancePercentage,
-      attendancePercentage: attendancePercentage,
+      attendancePercentage,
       classesHeld: finalHeld,
       classesAttended: finalAttended,
-      classesMissed: (finalHeld - finalAttended),
-      hasAttendanceRecords: true,
+      classesMissed: Math.max(0, finalHeld - finalAttended),
+      hasAttendanceRecords: hasAttendance,
       cgpa: resolvedCgpa,
-      hasAcademicMarks: true,
+      hasAcademicMarks: hasMarks,
       enrolledSubjects,
-      enrollments: enrolledSubjects,
+      enrollments: student.enrollments || [],
       coursesCount: enrolledSubjects.length,
       totalFees,
-      paidFees,
+      paidFees: hasFeeRecords ? paidFees : null,
       dueFees,
-      totalFeesFormatted: `₹${totalFees.toLocaleString('en-IN')}.00`,
-      paidFeesFormatted: `₹${paidFees.toLocaleString('en-IN')}.00`,
-      dueFeesFormatted: `₹${dueFees.toLocaleString('en-IN')}.00`,
-      hasFeeRecords: true,
-      isHosteller: true,
-      hostelName: 'Sarojini Girls Residence (Block A)',
-      roomNumber: '204',
+      totalFeesFormatted: totalFees !== null ? `₹${totalFees.toLocaleString('en-IN')}.00` : null,
+      paidFeesFormatted: hasFeeRecords ? `₹${paidFees.toLocaleString('en-IN')}.00` : null,
+      dueFeesFormatted: dueFees !== null ? `₹${dueFees.toLocaleString('en-IN')}.00` : null,
+      hasFeeRecords,
+      isHosteller,
+      hostelName: student.hostelName || null,
+      roomNumber: student.roomNumber || null,
     };
   }
 

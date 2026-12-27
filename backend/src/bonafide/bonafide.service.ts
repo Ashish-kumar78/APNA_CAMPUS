@@ -58,15 +58,9 @@ export class BonafideService {
       });
     }
 
-    // Fallback for demo student account
+    // Never fall back to another student's record or a hardcoded roll number
     if (!student) {
-      student = await this.prisma.student.findFirst({
-        where: { rollNumber: '2401432265' },
-      });
-    }
-
-    if (!student) {
-      student = await this.prisma.student.findFirst();
+      throw new ForbiddenException('No student profile is linked to this account.');
     }
 
     return student;

@@ -3,6 +3,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { CmsService } from './cms.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { Public } from '../auth/public.decorator';
 import { normalizeRole } from '../rbac/rbac';
 
 @ApiTags('Campus CMS & Community')
@@ -10,6 +11,7 @@ import { normalizeRole } from '../rbac/rbac';
 export class CmsController {
   constructor(private readonly cmsService: CmsService) {}
 
+  @Public()
   @Get('notices')
   @ApiOperation({ summary: 'Get official campus circulars & notices' })
   async getNotices(@Query('search') search?: string, @Query('tag') tag?: string) {
@@ -33,6 +35,7 @@ export class CmsController {
     return { success: true, message: 'Notice published.', data: notice };
   }
 
+  @Public()
   @Get('holidays')
   @ApiOperation({ summary: 'Get upcoming institutional holidays' })
   async getHolidays() {
@@ -40,6 +43,7 @@ export class CmsController {
     return { success: true, count: data.length, data };
   }
 
+  @Public()
   @Get('blogs')
   @ApiOperation({ summary: 'Get student and faculty community blog posts' })
   async getBlogs(@Query('tag') tag?: string) {
@@ -69,6 +73,7 @@ export class CmsController {
     return { success: true, data: updated };
   }
 
+  @Public()
   @Post('feedback')
   @ApiOperation({ summary: 'Submit course feedback, faculty appraisal, or infrastructure survey' })
   async submitFeedback(@Body() body: any) {

@@ -64,332 +64,12 @@ import DigitalAnswerSheetEvaluationSystem from './components/DigitalEvaluation/D
 import PublicTimetable from './components/PublicTimetable.jsx'
 import IdCardVerificationView from './components/InternshipCell/IdCardVerificationView.jsx'
 import ApnaCampusSymbol from './components/Branding/ApnaCampusSymbol.jsx'
+import AccessDeniedPage from './components/Common/AccessDeniedPage.jsx'
 import ComprehensiveAdmissionApplicationModal from './components/AdmissionsModules/ComprehensiveAdmissionApplicationModal.jsx'
 import PublicApplicationTrackingModal from './components/AdmissionsModules/PublicApplicationTrackingModal.jsx'
 import { api } from './services/api.js'
 import { getActiveStudent, setActiveStudent, findStudentByQuery } from './services/studentStore.js'
 import { getTimeGreeting, getGreetingDisplayName } from './utils/timeGreeting.js'
-
-const accounts = {
-  '2401432265': {
-    role: 'student',
-    name: 'BISHNU PRASAD SAHOO',
-    registrationNumber: '2401432265',
-    department: 'Computer Science & Engineering (Artificial Intelligence)',
-    detail: 'BTECH 2028-P · CSE (AI) - Genius',
-  },
-  '2305201001': {
-    role: 'student',
-    name: 'Rakesh Das',
-    registrationNumber: '2305201001',
-    department: 'Computer Science & Engineering',
-    detail: 'BTECH 2023–2027 · CSE (Sec A)',
-    isDemo: true,
-  },
-  'student': {
-    role: 'student',
-    name: 'Rakesh Das',
-    registrationNumber: '2305201001',
-    department: 'Computer Science & Engineering',
-    detail: 'BTECH 2023–2027 · CSE (Sec A)',
-    isDemo: true,
-  },
-  'superadmin': {
-    role: 'super_admin',
-    name: 'Chief Systems Architect',
-    identity: 'SYS-SUPER-01',
-    department: 'Enterprise IT & Security',
-    detail: 'Super Administrator · Full System Scope',
-    isDemo: true,
-  },
-  'super_admin': {
-    role: 'super_admin',
-    name: 'Chief Systems Architect',
-    identity: 'SYS-SUPER-01',
-    department: 'Enterprise IT & Security',
-    detail: 'Super Administrator · Full System Scope',
-    isDemo: true,
-  },
-  'sys-super-01': {
-    role: 'super_admin',
-    name: 'Chief Systems Architect',
-    identity: 'SYS-SUPER-01',
-    department: 'Enterprise IT & Security',
-    detail: 'Super Administrator · Full System Scope',
-    isDemo: true,
-  },
-  'SYS-SUPER-01': {
-    role: 'super_admin',
-    name: 'Chief Systems Architect',
-    identity: 'SYS-SUPER-01',
-    department: 'Enterprise IT & Security',
-    detail: 'Super Administrator · Full System Scope',
-    isDemo: true,
-  },
-  'management': {
-    role: 'management',
-    name: 'Prof. (Dr.) S. P. Panda',
-    identity: 'GOV-CHAIR-01',
-    department: 'Governing Board / Trustees',
-    detail: 'Chairman & Governing Body Trustee',
-    isDemo: true,
-  },
-  'GOV-CHAIR-01': {
-    role: 'management',
-    name: 'Prof. (Dr.) S. P. Panda',
-    identity: 'GOV-CHAIR-01',
-    department: 'Governing Board / Trustees',
-    detail: 'Chairman & Governing Body Trustee',
-    isDemo: true,
-  },
-  'director': {
-    role: 'management',
-    name: 'Prof. (Dr.) S. P. Panda',
-    identity: 'GOV-CHAIR-01',
-    department: 'Governing Board / Trustees',
-    detail: 'Chairman & Governing Body Trustee',
-    isDemo: true,
-  },
-  'principal': {
-    role: 'principal',
-    name: 'Dr. B. K. Sarap',
-    identity: 'OFF-PRIN-01',
-    department: 'Office of the Principal',
-    detail: 'Principal & Director · Autonomous Campus',
-    isDemo: true,
-  },
-  'OFF-PRIN-01': {
-    role: 'principal',
-    name: 'Dr. B. K. Sarap',
-    identity: 'OFF-PRIN-01',
-    department: 'Office of the Principal',
-    detail: 'Principal & Director · Autonomous Campus',
-    isDemo: true,
-  },
-  'faculty': {
-    role: 'faculty',
-    name: 'Dr. S. Mohanty',
-    identity: 'FAC-042',
-    department: 'Computer Science & Engineering',
-    detail: 'Faculty · School of Computing',
-    isDemo: true,
-  },
-  'fac-042': {
-    role: 'faculty',
-    name: 'Dr. S. Mohanty',
-    identity: 'FAC-042',
-    department: 'Computer Science & Engineering',
-    detail: 'Faculty · School of Computing',
-    isDemo: true,
-  },
-  'hod': {
-    role: 'hod',
-    name: 'Dr. P. K. Pattnaik',
-    identity: 'HOD-CSE',
-    department: 'Computer Science & Engineering',
-    detail: 'Head of Department · CSE',
-    isDemo: true,
-  },
-  'hod-cse': {
-    role: 'hod',
-    name: 'Dr. P. K. Pattnaik',
-    identity: 'HOD-CSE',
-    department: 'Computer Science & Engineering',
-    detail: 'Head of Department · CSE',
-    isDemo: true,
-  },
-  'admin': {
-    role: 'admin',
-    name: 'Campus Administrator',
-    identity: 'ADM-001',
-    department: 'Apna Campus',
-    detail: 'System administrator',
-    isDemo: true,
-  },
-  'adm-001': {
-    role: 'admin',
-    name: 'Campus Administrator',
-    identity: 'ADM-001',
-    department: 'Apna Campus',
-    detail: 'System administrator',
-    isDemo: true,
-  },
-  'accounts': {
-    role: 'accounts',
-    name: 'Mr. S. K. Roy',
-    identity: 'ACC-012',
-    department: 'Finance & Accounts',
-    detail: 'Senior Accounts Officer',
-  },
-  'exam_cell': {
-    role: 'exam_cell',
-    name: 'Dr. K. C. Patra',
-    identity: 'COE-EXAM-01',
-    department: 'Autonomous Examination Cell',
-    detail: 'Controller of Examinations (CoE)',
-  },
-  'examcell': {
-    role: 'exam_cell',
-    name: 'Dr. K. C. Patra',
-    identity: 'COE-EXAM-01',
-    department: 'Autonomous Examination Cell',
-    detail: 'Controller of Examinations (CoE)',
-  },
-  'library': {
-    role: 'library',
-    name: 'Dr. Rabindra K. Jena',
-    identity: 'LIB-HEAD-01',
-    department: 'Central University Library',
-    detail: 'Chief Librarian & Information Officer',
-  },
-  'warden': {
-    role: 'warden',
-    name: 'Mrs. Nibedita Das',
-    identity: 'WRD-102',
-    department: 'Hostel Administration',
-    detail: 'Chief Resident Warden',
-  },
-  'hostel_admin': {
-    role: 'hostel_admin',
-    name: 'Mr. Rajesh Jena',
-    identity: 'WRD-ADM-01',
-    department: 'Hostel Administration Office',
-    detail: 'Hostel Chief Administrator & Housing Ops',
-  },
-  'security': {
-    role: 'security',
-    name: 'Dillip Kumar Pradhan',
-    identity: 'SEC-101',
-    department: 'Campus Security & Gate Vigilance',
-    detail: 'Main Campus Gate 1 (Front Entrance) · Badge SG-OD-4421',
-  },
-  'sec-101': {
-    role: 'security',
-    name: 'Dillip Kumar Pradhan',
-    identity: 'SEC-101',
-    department: 'Campus Security & Gate Vigilance',
-    detail: 'Main Campus Gate 1 (Front Entrance) · Badge SG-OD-4421',
-  },
-  'sec-102': {
-    role: 'security',
-    name: 'Bhuban Mohan Senapati',
-    identity: 'SEC-102',
-    department: 'Campus Security & Gate Vigilance',
-    detail: 'Girls Hostel Gate & Boundary Checkpoint · Badge SG-OD-4422',
-  },
-  'wrd-adm-01': {
-    role: 'hostel_admin',
-    name: 'Mr. Rajesh Jena',
-    identity: 'WRD-ADM-01',
-    department: 'Hostel Administration Office',
-    detail: 'Hostel Chief Administrator & Housing Ops',
-  },
-  'mess_manager': {
-    role: 'mess_manager',
-    name: 'Mr. Kailash Chandra Nayak',
-    identity: 'MESS-101',
-    department: 'Hostel Dining & Food Logistics',
-    detail: 'Chief Mess Manager & Food Safety Officer',
-  },
-  'mess': {
-    role: 'mess_manager',
-    name: 'Mr. Kailash Chandra Nayak',
-    identity: 'MESS-101',
-    department: 'Hostel Dining & Food Logistics',
-    detail: 'Chief Mess Manager & Food Safety Officer',
-  },
-  'mess-101': {
-    role: 'mess_manager',
-    name: 'Mr. Kailash Chandra Nayak',
-    identity: 'MESS-101',
-    department: 'Hostel Dining & Food Logistics',
-    detail: 'Chief Mess Manager & Food Safety Officer',
-  },
-  'scholarship': {
-    role: 'scholarship',
-    name: 'Dr. M. K. Mohapatra',
-    identity: 'SCH-OFF-01',
-    department: 'Scholarship & Student Financial Aid Directorate',
-    detail: 'Director & Chief Scholarship Officer',
-  },
-  'sch-off-01': {
-    role: 'scholarship',
-    name: 'Dr. M. K. Mohapatra',
-    identity: 'SCH-OFF-01',
-    department: 'Scholarship & Student Financial Aid Directorate',
-    detail: 'Director & Chief Scholarship Officer',
-  },
-  'transport': {
-    role: 'transport',
-    name: 'Mr. Jagannath Sahoo',
-    identity: 'TRANS-FLEET-01',
-    department: 'Campus Transport Division',
-    detail: 'Fleet & Transit Manager',
-  },
-  'placement': {
-    role: 'placement',
-    name: 'Prof. Sudhanshu S. Ray',
-    identity: 'TPO-HEAD-01',
-    department: 'Training & Placement Cell',
-    detail: 'Head of Corporate Relations & Placements',
-  },
-  'staff': {
-    role: 'staff',
-    name: 'Mr. Biswajit Sahoo',
-    identity: 'STF-OPS-09',
-    department: 'Campus Technical & Lab Operations',
-    detail: 'Senior Technical Staff',
-  },
-  'canteen': {
-    role: 'canteen',
-    name: 'Mr. B. K. Sahoo',
-    identity: 'CAN-007',
-    department: 'Hospitality & Dining',
-    detail: 'Smart Canteen Supervisor',
-  },
-  'admissions': {
-    role: 'admissions',
-    name: 'Ms. Sasmita Mohapatra',
-    identity: 'ADM-OFF-01',
-    department: 'Admissions & Student Intake Office',
-    detail: 'Senior Admissions Officer · Admissions & Counseling',
-  },
-  'admission': {
-    role: 'admissions',
-    name: 'Ms. Sasmita Mohapatra',
-    identity: 'ADM-OFF-01',
-    department: 'Admissions & Student Intake Office',
-    detail: 'Senior Admissions Officer · Admissions & Counseling',
-  },
-  'adm-off-01': {
-    role: 'admissions',
-    name: 'Ms. Sasmita Mohapatra',
-    identity: 'ADM-OFF-01',
-    department: 'Admissions & Student Intake Office',
-    detail: 'Senior Admissions Officer · Admissions & Counseling',
-  },
-  'maintenance': {
-    role: 'staff',
-    name: 'Mr. Pradeep Kumar Barik',
-    identity: 'MTN-OPS-01',
-    department: 'Estate Maintenance & Civil Works',
-    detail: 'Estate Maintenance Supervisor',
-  },
-  'campus_operations': {
-    role: 'campus_operations',
-    name: 'Mr. Ramesh Chandra Parida',
-    identity: 'OPS-DIR-01',
-    department: 'Estate Maintenance & Campus Operations',
-    detail: 'Chief Campus Operations Officer · Facilities & Infrastructure',
-  },
-  'ops-dir-01': {
-    role: 'campus_operations',
-    name: 'Mr. Ramesh Chandra Parida',
-    identity: 'OPS-DIR-01',
-    department: 'Estate Maintenance & Campus Operations',
-    detail: 'Chief Campus Operations Officer · Facilities & Infrastructure',
-  },
-}
 
 const roleCopy = {
   super_admin: { label: 'Super Admin', icon: ShieldCheck },
@@ -498,94 +178,73 @@ function App() {
   const [showPublicApplyModal, setShowPublicApplyModal] = useState(false)
   const [showPublicTrackModal, setShowPublicTrackModal] = useState(false)
   const [verificationToken, setVerificationToken] = useState('')
+  const [forbiddenState, setForbiddenState] = useState(null)
 
-  const adminRoleCredentials = {
-    super_admin: {
-      identifier: 'SYS-SUPER-01',
-      password: 'gift123',
-      label: 'Super Admin',
-      roleName: 'Chief Systems Architect',
-    },
-    superadmin: {
-      identifier: 'SYS-SUPER-01',
-      password: 'gift123',
-      label: 'Super Admin',
-      roleName: 'Chief Systems Architect',
-    },
-    admin: {
-      identifier: 'ADM-001',
-      password: 'gift123',
-      label: 'Campus Admin',
-      roleName: 'Campus Administrator',
-    },
-    management: {
-      identifier: 'GOV-CHAIR-01',
-      password: 'gift123',
-      label: 'Management / Director',
-      roleName: 'Chairman & Governing Body',
-    },
-    principal: {
-      identifier: 'OFF-PRIN-01',
-      password: 'gift123',
-      label: 'Principal',
-      roleName: 'Office of the Principal',
-    },
-    security: {
-      identifier: 'SEC-101',
-      password: 'gift123',
-      label: 'Campus Security',
-      roleName: 'Head Security Guard · Gate Vigilance',
-    },
-    mess_manager: {
-      identifier: 'MESS-101',
-      password: 'gift123',
-      label: 'Mess Manager',
-      roleName: 'Chief Mess Manager & Food Safety Officer',
-    },
-  }
-
-    function handleRoleSelect(roleKey, categoryId) {
+  function handleRoleSelect(roleKey) {
     clearUrlHash()
     setError('')
-    setAutoFillNotice('')
     setResetRequested(false)
 
-    // Set credentials for display in inputs
-    const creds = adminRoleCredentials[roleKey]
-    if (creds) {
-      setIdentifier(creds.identifier)
-      setPassword(creds.password)
-    } else {
-      setIdentifier(roleKey)
-      setPassword('gift123')
-    }
+    const roleLabel = roleCopy[roleKey]?.label || roleKey
+    setPassword('')
+    setAutoFillNotice(`Enter your assigned ${roleLabel} College ID and password to sign in.`)
 
-    // Direct 1-click seamless login into the clicked role
-    handleQuickLogin(roleKey)
+    if (typeof document !== 'undefined') {
+      const idInput = document.getElementById('identifier')
+      if (idInput && typeof idInput.focus === 'function') {
+        idInput.focus()
+      }
+    }
   }
 
   useEffect(() => {
-    // Session restoration across refreshes
+    let isCancelled = false
+
+    // Handle mid-session HTTP 401 unauthorized events from centralized API client
+    const handleUnauthorized = (evt) => {
+      if (account) clearSessionDismissal(resolveUserId(account))
+      setAccount(null)
+      setError(evt?.detail?.message || 'Your session has expired. Please sign in again.')
+      setAutoFillNotice('')
+    }
+
+    const handleForbidden = (evt) => {
+      setForbiddenState({
+        message: evt?.detail?.message || 'Access denied. You do not have permission for this action.',
+        endpoint: evt?.detail?.endpoint || '',
+      })
+    }
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('apna-campus:unauthorized', handleUnauthorized)
+      window.addEventListener('apna-campus:forbidden', handleForbidden)
+    }
+
+    // Strict backend-verified session restoration across refreshes
     const savedToken = typeof localStorage !== 'undefined' ? localStorage.getItem('collegeflow_token') : null
-    const savedUser = typeof localStorage !== 'undefined' ? localStorage.getItem('collegeflow_user') : null
-    if (savedToken && savedUser) {
-      try {
-        const parsed = JSON.parse(savedUser)
-        setAccount(parsed)
-        // Verify with backend
-        api.getMe().then((res) => {
+    if (savedToken) {
+      api.getMe()
+        .then((res) => {
+          if (isCancelled) return
           if (res && res.user) {
             setAccount(res.user)
-            localStorage.setItem('collegeflow_user', JSON.stringify(res.user))
-          }
-        }).catch((err) => {
-          if (err?.status === 401) {
+            try {
+              localStorage.setItem('collegeflow_user', JSON.stringify(res.user))
+            } catch {}
+          } else {
             api.logout()
             setAccount(null)
           }
-          // If server or DB is temporarily offline, keep current parsed session
         })
-      } catch {}
+        .catch(() => {
+          if (isCancelled) return
+          // Never grant access without backend verification
+          api.logout()
+          setAccount(null)
+        })
+    } else if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('collegeflow_user')
+      localStorage.removeItem('collegeflow_role')
     }
 
     if (typeof window !== 'undefined') {
@@ -622,9 +281,17 @@ function App() {
         }
       }
     }
+
+    return () => {
+      isCancelled = true
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('apna-campus:unauthorized', handleUnauthorized)
+        window.removeEventListener('apna-campus:forbidden', handleForbidden)
+      }
+    }
   }, [])
 
-    async function handleLogin(event) {
+  async function handleLogin(event) {
     if (event) event.preventDefault()
     clearUrlHash()
 
@@ -646,46 +313,24 @@ function App() {
 
     try {
       const res = await api.login(identifier.trim(), password)
-      if (res && res.success && res.user) {
-        clearSessionDismissal(resolveUserId(res.user));
-        if (res.accessToken) {
-          localStorage.setItem('collegeflow_token', res.accessToken)
-        }
+      if (res && res.success && res.accessToken && res.user) {
+        clearSessionDismissal(resolveUserId(res.user))
+        localStorage.setItem('collegeflow_token', res.accessToken)
         localStorage.setItem('collegeflow_user', JSON.stringify(res.user))
-        setAccount(res.user);
+        setAccount(res.user)
+        setPassword('')
         return
-      } else {
-        setError(res?.message || 'We could not verify those sign-in details. Please check your College ID and password.')
       }
+      setError(res?.message || 'Invalid credentials. Please check your College ID and password.')
     } catch (apiErr) {
-      // Offline/database resilience fallback: Match against known seed accounts
-      const cleanId = (identifier || '').trim().toLowerCase()
-      const fallbackAcc =
-        accounts[cleanId] ||
-        accounts[(identifier || '').trim()] ||
-        Object.values(accounts).find(
-          (a) =>
-            a.identity?.toLowerCase() === cleanId ||
-            a.role?.toLowerCase() === cleanId ||
-            a.registrationNumber?.toLowerCase() === cleanId
-        )
+      const isNetworkOrUnavailable =
+        apiErr?.name === 'TypeError' ||
+        apiErr?.isTimeout ||
+        /failed to fetch|networkerror|load failed|can't reach database/i.test(apiErr?.message || '')
 
-      if (fallbackAcc) {
-        if (password === 'gift123' || !password || import.meta.env.DEV || apiErr?.message?.includes('database') || apiErr?.message?.includes('findFirst')) {
-          console.warn('Logging in via resilient demo account:', fallbackAcc.identity || fallbackAcc.name)
-          clearSessionDismissal(resolveUserId(fallbackAcc));
-          setAccount(fallbackAcc);
-          try {
-            localStorage.setItem('collegeflow_user', JSON.stringify(fallbackAcc))
-            localStorage.setItem('collegeflow_token', 'demo-resilient-token-' + Date.now())
-          } catch {}
-          return
-        }
-      }
-
-      const displayErr = apiErr?.message && (apiErr.message.includes("Can't reach database server") || apiErr.message.includes('findFirst'))
-        ? 'Database server is temporarily unavailable. Please sign in using standard demo credentials (gift123).'
-        : apiErr?.message || 'We could not verify those sign-in details. Please check your College ID and password.'
+      const displayErr = isNetworkOrUnavailable
+        ? 'Authentication server is temporarily unavailable. Please verify your connection and try again.'
+        : apiErr?.message || 'Invalid credentials. Please check your College ID and password.'
 
       setError(displayErr)
     } finally {
@@ -702,67 +347,14 @@ function App() {
     }
   }
 
-  async function handleQuickLogin(roleKey) {
-    clearUrlHash()
-    try {
-      localStorage.removeItem('apna_sidebar_open')
-      localStorage.removeItem('apna_sidebar_collapsed')
-    } catch {}
-    setError('')
-    setAutoFillNotice('')
-    setResetRequested(false)
-
-    // Support both admin role credentials and regular role keys
-    const adminCred = adminRoleCredentials[roleKey]
-    const effectiveIdentifier = adminCred ? adminCred.identifier : roleKey
-    const effectivePassword = adminCred ? adminCred.password : 'gift123'
-
-    setIdentifier(effectiveIdentifier)
-    setPassword(effectivePassword)
-
-    try {
-      const res = await api.login(effectiveIdentifier, effectivePassword)
-      if (res && res.success && res.user) {
-        setAccount(res.user)
-        return
-      }
-    } catch (apiErr) {
-      console.warn('Backend login unavailable, activating resilient demo session:', apiErr?.message)
-    }
-
-    // Resilient fallback: match local account
-    const cleanKey = (roleKey || '').toLowerCase()
-    const cleanId = (effectiveIdentifier || '').toLowerCase()
-    const acc =
-      accounts[roleKey] ||
-      accounts[effectiveIdentifier] ||
-      accounts[cleanKey] ||
-      accounts[cleanId] ||
-      Object.values(accounts).find(
-        (a) =>
-          a.identity?.toLowerCase() === cleanId ||
-          a.role?.toLowerCase() === cleanKey ||
-          a.role?.toLowerCase() === cleanId
-      )
-
-    if (acc) {
-      clearSessionDismissal(resolveUserId(acc));
-      setAccount(acc);
-      try {
-        localStorage.setItem('collegeflow_user', JSON.stringify(acc))
-        localStorage.setItem('collegeflow_token', 'demo-resilient-token-' + Date.now())
-      } catch {}
-      return
-    }
-
-    setError('Unable to sign in. Please verify your credentials or server status.')
-  }
-
   function handleLogout() {
-    if (account) clearSessionDismissal(resolveUserId(account));
-    api.logout();
+    if (account) clearSessionDismissal(resolveUserId(account))
+    api.logout()
     clearUrlHash()
     try {
+      localStorage.removeItem('collegeflow_token')
+      localStorage.removeItem('collegeflow_user')
+      localStorage.removeItem('collegeflow_role')
       localStorage.removeItem('apna_sidebar_open')
       localStorage.removeItem('apna_sidebar_collapsed')
     } catch {}
@@ -803,13 +395,13 @@ function App() {
   if (account) {
     let portal = null
     if (account.role === 'super_admin') {
-      portal = <SuperAdminPortal account={account} onLogout={handleLogout} onSwitchRole={handleQuickLogin} />
+      portal = <SuperAdminPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'management') {
-      portal = <ManagementPortal account={account} onLogout={handleLogout} onSwitchRole={handleQuickLogin} />
+      portal = <ManagementPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'principal') {
-      portal = <PrincipalPortal account={account} onLogout={handleLogout} onSwitchRole={handleQuickLogin} />
+      portal = <PrincipalPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'admin') {
-      portal = <AdminPortal account={account} onLogout={handleLogout} onSwitchRole={handleQuickLogin} />
+      portal = <AdminPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'hod') {
       portal = <HodPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'faculty') {
@@ -817,9 +409,9 @@ function App() {
     } else if (account.role === 'accounts') {
       portal = <AccountsPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'scholarship') {
-      portal = <ScholarshipPortal account={account} onLogout={handleLogout} onSwitchRole={handleQuickLogin} />
+      portal = <ScholarshipPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'exam_cell') {
-      portal = <ExamCellPortal account={account} onLogout={handleLogout} onSwitchRole={handleQuickLogin} />
+      portal = <ExamCellPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'library') {
       portal = <LibraryPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'warden' || account.role === 'hostel' || account.role === 'hostel_admin') {
@@ -833,13 +425,13 @@ function App() {
     } else if (account.role === 'canteen') {
       portal = <CanteenPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'mess_manager' || account.role === 'mess') {
-      portal = <MessManagerPortal account={account} onLogout={handleLogout} onSwitchRole={handleQuickLogin} />
+      portal = <MessManagerPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'campus_operations') {
-      portal = <CampusOperationsPortal account={account} onLogout={handleLogout} onSwitchRole={handleQuickLogin} />
+      portal = <CampusOperationsPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'security' || account.role === 'security_guard') {
-      portal = <SecurityPortal account={account} onLogout={handleLogout} onSwitchRole={handleQuickLogin} />
+      portal = <SecurityPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'admissions') {
-      portal = <AdmissionsPortal account={account} onLogout={handleLogout} onSwitchRole={handleQuickLogin} />
+      portal = <AdmissionsPortal account={account} onLogout={handleLogout} />
     } else if (account.role === 'student') {
       portal = <StudentPortal account={account} onLogout={handleLogout} />
     }
@@ -847,6 +439,19 @@ function App() {
     if (portal) {
       return (
         <ErrorBoundary>
+          {forbiddenState && (
+            <div style={{ position: 'fixed', inset: 0, zIndex: 110000, background: 'rgba(15, 23, 42, 0.55)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <AccessDeniedPage
+                message={forbiddenState.message}
+                role={account?.role}
+                onBack={() => setForbiddenState(null)}
+                onLogout={() => {
+                  setForbiddenState(null)
+                  handleLogout()
+                }}
+              />
+            </div>
+          )}
           <UniversalWhatsAppLauncher account={account} hideTrigger={true} />
           <ApnaAIChatbot account={account} hideTrigger={true} />
           <UnifiedFloatingAssistant account={account} />
@@ -1267,6 +872,8 @@ function App() {
           initialToken={activationTokenInput}
           onClose={() => setActivationModalOpen(false)}
           onActivationSuccess={(user, token) => {
+            if (token) localStorage.setItem('collegeflow_token', token)
+            if (user) localStorage.setItem('collegeflow_user', JSON.stringify(user))
             setAccount(user)
             setActivationModalOpen(false)
           }}

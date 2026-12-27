@@ -21,6 +21,7 @@ export const getSecurityMenuConfig = (context = {}) => [
     title: 'OVERVIEW',
     items: [
       { id: 'dashboard', label: 'Security Guard Dashboard', icon: Home },
+      { id: 'overview', label: 'Gate Overview', icon: ShieldCheck },
     ],
   },
   {
@@ -60,6 +61,12 @@ export const getSecurityMenuConfig = (context = {}) => [
         badge: context.alertsBadge || undefined,
       },
       { id: 'shift-notes', label: 'Shift Handover Notes', icon: FileText },
+    ],
+  },
+  {
+    title: 'ACCOUNT',
+    items: [
+      { id: 'profile', label: 'Guard Profile', icon: Shield },
     ],
   },
 ];

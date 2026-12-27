@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
   Req,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -51,14 +52,14 @@ import {
 export class TransportController {
   constructor(private readonly transportService: TransportService) {}
 
-  private extractUser(currentUser: any, req: any) {
-    const user = currentUser || {};
-    const headerUserId = req?.headers?.['x-user-id'];
-    const headerUserRole = req?.headers?.['x-user-role'];
+  private extractUser(currentUser: any, _req?: any) {
+    if (!currentUser || !currentUser.id || !currentUser.role) {
+      throw new UnauthorizedException('Authenticated user identity is required.');
+    }
     return {
-      ...user,
-      id: headerUserId || user.id || user.identifier || 'user-default',
-      role: headerUserRole || user.role || 'transport',
+      ...currentUser,
+      id: String(currentUser.id),
+      role: String(currentUser.role),
     };
   }
 

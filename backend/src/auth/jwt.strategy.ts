@@ -2,7 +2,16 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../prisma/prisma.service';
-import { DEMO_USERS } from './demo-users';
+import { getRequiredJwtSecret } from '../config/env';
+
+export interface JwtTokenPayload {
+  sub: string;
+  email?: string;
+  role?: string;
+  identifier?: string;
+  iat?: number;
+  exp?: number;
+}
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -10,85 +19,72 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET || 'gift-autonomous-bput-super-secret-jwt-key-2026-production',
+      secretOrKey: getRequiredJwtSecret(),
     });
   }
 
-  async validate(payload: { sub: string; email: string; role: string; identifier?: string }) {
-    let user: any = null;
+  async validate(payload: JwtTokenPayload) {
+    if (!payload || typeof payload.sub !== 'string' || !payload.sub.trim()) {
+      throw new UnauthorizedException('Invalid authentication token payload.');
+    }
 
-    try {
-      user = await this.prisma.user.findUnique({
-        where: { id: payload.sub },
-        include: {
-          student: true,
-          faculty: true,
-          hod: true,
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub.trim() },
+      select: {
+        id: true,
+        email: true,
+        identifier: true,
+        name: true,
+        phone: true,
+        role: true,
+        department: true,
+        detail: true,
+        designation: true,
+        permissions: true,
+        isActive: true,
+        isActivated: true,
+        lastLogin: true,
+        student: {
+          include: {
+            programme: true,
+            guardians: true,
+            addresses: true,
+            documents: true,
+          },
         },
-      });
-    } catch {}
+        faculty: true,
+        hod: true,
+      },
+    });
 
-    if (user && user.isActive) {
-      return {
-        id: user.id,
-        email: user.email,
-        identifier: user.identifier,
-        name: user.name,
-        role: user.role,
-        department: user.department,
-        detail: user.detail,
-        permissions: user.permissions || [],
-        student: user.student,
-        faculty: user.faculty,
-        hod: user.hod,
-      };
+    if (!user) {
+      throw new UnauthorizedException('User account not found.');
     }
 
-    // Fallback for demo users and offline DB resilience
-    const cleanKey = (payload.identifier || '').toLowerCase();
-    const cleanRole = (payload.role || '').toLowerCase();
-    const demo =
-      DEMO_USERS[cleanKey] ||
-      DEMO_USERS[cleanRole] ||
-      Object.values(DEMO_USERS).find(
-        (u) =>
-          u.id === payload.sub ||
-          u.email.toLowerCase() === payload.email?.toLowerCase() ||
-          u.role.toLowerCase() === cleanRole
-      );
-
-    if (demo) {
-      return {
-        id: demo.id,
-        email: demo.email,
-        identifier: demo.identifier,
-        name: demo.name,
-        role: demo.role,
-        department: demo.department,
-        detail: demo.detail,
-        permissions: demo.permissions || ['*'],
-        student: null,
-        faculty: null,
-        hod: null,
-      };
+    if (!user.isActive) {
+      throw new UnauthorizedException('Your account is currently disabled. Please contact the administrator.');
     }
 
-    if (payload.sub && payload.role) {
-      return {
-        id: payload.sub,
-        email: payload.email,
-        identifier: payload.identifier || payload.email,
-        name: payload.email?.split('@')[0] || 'Authenticated User',
-        role: payload.role,
-        department: 'Apna Campus',
-        detail: 'System Scope',
-        permissions: ['*'],
-        student: null,
-        faculty: null,
-        hod: null,
-      };
+    if (!user.isActivated && user.role !== 'STUDENT') {
+      throw new UnauthorizedException('User account is not activated.');
     }
 
-    throw new UnauthorizedException('User account is not found or inactive.');
+    return {
+      id: user.id,
+      email: user.email,
+      identifier: user.identifier,
+      name: user.name,
+      phone: user.phone,
+      role: user.role,
+      roleEnum: user.role,
+      department: user.department,
+      detail: user.detail,
+      designation: user.designation,
+      permissions: Array.isArray(user.permissions) ? user.permissions : [],
+      lastLogin: user.lastLogin,
+      student: user.student || null,
+      faculty: user.faculty || null,
+      hod: user.hod || null,
+    };
   }
 }

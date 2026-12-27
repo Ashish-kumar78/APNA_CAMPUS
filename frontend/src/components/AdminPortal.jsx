@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { AppLayout } from './Navigation';
 import NotificationCenter from './Notifications/NotificationCenter.jsx';
+import { AdminFacultyPanel, AdminDepartmentsPanel, AdminAllocationsPanel } from './AdminFacultyDeptManager.jsx';
+import AdminAcademicStructurePanel from './AdminAcademicStructurePanel.jsx';
 import {
   Users,
   Bus,
@@ -403,17 +405,21 @@ export default function AdminPortal({ account, onLogout, onSwitchRole, initialTa
   useEffect(() => {
     const fetchAdminBackendData = async () => {
       try {
-        const [metricsRes, diagRes, usersRes, auditRes, studentsRes, staffRes, facRes, hodRes, schemeRes] = await Promise.allSettled([
+        const [metricsRes, diagRes, usersRes, auditRes, studentsRes, studentStatsRes, staffRes, facRes, hodRes, schemeRes] = await Promise.allSettled([
           api.getAdminMetrics(),
           api.getAdminDiagnostics(),
           api.getAdminUsers(),
           api.getAdminAuditLogs(),
           api.getStudents(),
+          api.getStudentStats(),
           api.getAdminStaff(),
           api.getAdminFaculty(),
           api.getAdminHods(),
           api.getAdminMarkingSchemes(),
         ]);
+        if (studentStatsRes.status === 'fulfilled' && studentStatsRes.value?.data) {
+          setAdminMetrics((prev) => ({ ...(prev || {}), studentStats: studentStatsRes.value.data }));
+        }
         if (metricsRes.status === 'fulfilled' && metricsRes.value?.data) {
           setAdminMetrics(metricsRes.value.data);
         }
@@ -2071,81 +2077,9 @@ export default function AdminPortal({ account, onLogout, onSwitchRole, initialTa
             </div>
           )}
 
-          {/* TAB 3: FACULTY MANAGEMENT */}
+          {/* TAB 3: FACULTY MANAGEMENT (Phase 1.2B Live PostgreSQL Integration) */}
           {activeTab === 'faculty' && (
-            <div>
-              <div className="admin-view-header">
-                <div>
-                  <h2>Faculty Management</h2>
-                  <p>Manage teaching staff, departmental appointments, and assigned courses/sections.</p>
-                </div>
-                <button className="admin-action-btn-primary" onClick={handleOpenAddFaculty}>
-                  <Plus size={15} /> Add Faculty
-                </button>
-              </div>
-
-              <div className="admin-table-container">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Faculty ID</th>
-                      <th>Name</th>
-                      <th>Email & Phone</th>
-                      <th>Department</th>
-                      <th>Designation</th>
-                      <th>Assigned Subjects</th>
-                      <th>Sections</th>
-                      <th>Status</th>
-                      <th style={{ textAlign: 'right' }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {facultyList.map(f => (
-                      <tr key={f.id}>
-                        <td><strong>{f.id}</strong></td>
-                        <td style={{ fontWeight: 600 }}>{f.name}</td>
-                        <td>
-                          <div>{f.email}</div>
-                          <small style={{ color: '#64748b' }}>{f.phone}</small>
-                        </td>
-                        <td>{f.department}</td>
-                        <td><span className="admin-badge active">{f.designation}</span></td>
-                        <td>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                            {(Array.isArray(f.assignedSubjects) ? f.assignedSubjects : [f.assignedSubjects]).map((sub, idx) => (
-                              <span key={idx} style={{ background: '#eff6ff', color: '#1d4ed8', fontSize: '0.75rem', padding: '2px 6px', borderRadius: '4px' }}>
-                                {sub}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                        <td>
-                          {(Array.isArray(f.assignedSections) ? f.assignedSections : [f.assignedSections]).join(', ')}
-                        </td>
-                        <td><span className={`admin-badge ${f.status === 'Active' ? 'active' : 'inactive'}`}>{f.status}</span></td>
-                        <td style={{ textAlign: 'right' }}>
-                          <button
-                            className="admin-table-action-btn"
-                            title="Edit Faculty"
-                            onClick={() => {
-                              setEditingFaculty(f);
-                              setFacultyFormData({
-                                ...f,
-                                assignedSubjects: Array.isArray(f.assignedSubjects) ? f.assignedSubjects.join(', ') : f.assignedSubjects,
-                                assignedSections: Array.isArray(f.assignedSections) ? f.assignedSections.join(', ') : f.assignedSections,
-                              });
-                              setIsFacultyModalOpen(true);
-                            }}
-                          >
-                            <Edit2 size={15} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <AdminFacultyPanel showToast={showToast} />
           )}
 
           {/* TAB 4: HOD MANAGEMENT */}
@@ -2922,148 +2856,19 @@ export default function AdminPortal({ account, onLogout, onSwitchRole, initialTa
             </div>
           )}
 
-          {/* TAB: FACULTY RELATIONAL ALLOCATIONS MATRIX */}
+          {/* TAB: FACULTY RELATIONAL ALLOCATIONS MATRIX (Phase 1.2B Live PostgreSQL Integration) */}
           {activeTab === 'faculty-allocations' && (
-            <div>
-              <div className="admin-view-header">
-                <div>
-                  <h2>Faculty Academic Allocations &amp; Workload Matrix</h2>
-                  <p>Relational mapping connecting: Faculty → Department → Program → Semester → Section → Subject → Room.</p>
-                </div>
-              </div>
-
-              <div className="admin-table-container">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Allocation ID</th>
-                      <th>Faculty Name</th>
-                      <th>Program &amp; Dept</th>
-                      <th>Class Cohort</th>
-                      <th>Assigned Subject</th>
-                      <th>Classroom</th>
-                      <th>Weekly Hours</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {initialFacultyAssignments.map(fa => (
-                      <tr key={fa.id}>
-                        <td><strong>{fa.id}</strong></td>
-                        <td style={{ fontWeight: 600, color: '#0f172a' }}>{fa.facultyName}</td>
-                        <td>
-                          <span className="admin-badge active" style={{ fontSize: '0.75rem' }}>
-                            {fa.program} ({fa.deptCode})
-                          </span>
-                        </td>
-                        <td>{fa.semester} · {fa.section}</td>
-                        <td>
-                          <div><strong>{fa.subjectName}</strong></div>
-                          <code style={{ fontSize: '0.72rem', color: '#64748b' }}>{fa.subjectCode}</code>
-                        </td>
-                        <td><span style={{ color: '#475569', fontSize: '0.8rem' }}>{fa.room}</span></td>
-                        <td>
-                          <span style={{ fontWeight: 700, color: '#2563eb' }}>{fa.periodsPerWeek} Hrs/Week</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <AdminAllocationsPanel showToast={showToast} />
           )}
 
-          {/* TAB 5: DEPARTMENTS MANAGEMENT */}
+          {/* TAB 5: DEPARTMENTS MANAGEMENT (Phase 1.2B Live PostgreSQL Integration) */}
           {activeTab === 'departments' && (
-            <div>
-              <div className="admin-view-header">
-                <div>
-                  <h2>Department Management</h2>
-                  <p>Academic branches under Apna Campus Engineering &amp; Technology faculties.</p>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1.25rem' }}>
-                {departments.map(dept => (
-                  <div key={dept.id} className="admin-card" style={{ marginBottom: 0 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
-                      <span className="admin-badge active" style={{ fontSize: '0.85rem' }}>{dept.code}</span>
-                      <span className="admin-badge active">Active Dept</span>
-                    </div>
-                    <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.1rem', color: '#0f172a' }}>{dept.name}</h3>
-                    <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '1rem' }}>
-                      Head: <strong>{dept.hod}</strong> ({dept.hodEmail})
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem', background: '#f8fafc', padding: '0.75rem', borderRadius: '8px', textAlign: 'center' }}>
-                      <div>
-                        <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#1e3a8a' }}>{dept.studentsCount}</div>
-                        <div style={{ fontSize: '0.7rem', color: '#64748b' }}>Students</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#059669' }}>{dept.facultyCount}</div>
-                        <div style={{ fontSize: '0.7rem', color: '#64748b' }}>Faculty</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#9333ea' }}>{dept.subjectsCount}</div>
-                        <div style={{ fontSize: '0.7rem', color: '#64748b' }}>Subjects</div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <AdminDepartmentsPanel showToast={showToast} />
           )}
 
-          {/* TAB 6: SEMESTER MANAGEMENT */}
+          {/* TAB 6: ACADEMIC STRUCTURE MANAGEMENT (Phase 1.3 Live PostgreSQL Integration) */}
           {activeTab === 'semesters' && (
-            <div>
-              <div className="admin-view-header">
-                <div>
-                  <h2>Semester Management</h2>
-                  <p>Activate, close, or configure continuous evaluation academic semesters (1 to 8).</p>
-                </div>
-              </div>
-
-              <div className="admin-table-container">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Semester</th>
-                      <th>Academic Year</th>
-                      <th>Year Level</th>
-                      <th>Subjects Enrolled</th>
-                      <th>Active Students</th>
-                      <th>Status</th>
-                      <th style={{ textAlign: 'right' }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {semesters.map(sem => (
-                      <tr key={sem.id}>
-                        <td><strong>{sem.label}</strong></td>
-                        <td>{sem.academicYear}</td>
-                        <td>{sem.year}</td>
-                        <td>{sem.subjectsCount} Continuous Evaluation Subjects</td>
-                        <td>{sem.studentsCount} Students</td>
-                        <td>
-                          <span className={`admin-badge ${sem.status === 'Active' ? 'active' : sem.status === 'Closed' ? 'closed' : 'upcoming'}`}>
-                            {sem.status}
-                          </span>
-                        </td>
-                        <td style={{ textAlign: 'right' }}>
-                          <button
-                            className="admin-action-btn-secondary"
-                            style={{ padding: '0.3rem 0.6rem', fontSize: '0.775rem' }}
-                            onClick={() => toggleSemesterStatus(sem.id)}
-                          >
-                            {sem.status === 'Active' ? 'Close Term' : 'Activate Term'}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <AdminAcademicStructurePanel showToast={showToast} />
           )}
 
           {/* TAB 7: SECTION MANAGEMENT */}

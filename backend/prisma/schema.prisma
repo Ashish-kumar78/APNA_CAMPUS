@@ -234,26 +234,26 @@ model Student {
   email              String             @unique
   personalEmail      String?
   phone              String?
-  gender             String?            @default("Female")
-  dob                String?            @default("15-03-2005")
-  bloodGroup         String?            @default("O+")
-  category           String?            @default("General")
-  religion           String?            @default("Hindu")
+  gender             String?
+  dob                String?
+  bloodGroup         String?
+  category           String?
+  religion           String?
   department         String             @default("Computer Science & Engineering")
   deptCode           String             @default("CSE")
-  semester           String             @default("Semester 5")
-  section            String             @default("Section A")
+  semester           String             @default("Semester 1")
+  section            String             @default("Pending Section Allocation")
   academicYear       String             @default("2026-27")
   status             String             @default("Active")
-  cgpa               Float              @default(8.42)
-  attendance         Int                @default(92)
-  walletBalance      Float              @default(1450.0)
-  hostelName         String?            @default("Sarojini Girls Residence (Block A)")
-  roomNumber         String?            @default("204")
-  bedNumber          String?            @default("Bed 01 (Window Side)")
-  floor              String?            @default("Floor 2")
-  wardenName         String?            @default("Mrs. Nibedita Das")
-  wardenContact      String?            @default("+91 94370 33445")
+  cgpa               Float              @default(0.0)
+  attendance         Int                @default(0)
+  walletBalance      Float              @default(0.0)
+  hostelName         String?
+  roomNumber         String?
+  bedNumber          String?
+  floor              String?
+  wardenName         String?
+  wardenContact      String?
   transferConfirmed  Boolean            @default(false)
   transferCampus     String?
   transferCity       String?
@@ -1355,10 +1355,13 @@ model Programme {
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
-  students        Student[]
-  enrollments     StudentEnrollment[]
-  applicants      Applicant[]
-  courseOfferings CourseOffering[]
+  students           Student[]
+  enrollments        StudentEnrollment[]
+  applicants         Applicant[]
+  courseOfferings    CourseOffering[]
+  branches           Branch[]
+  admissionBatches   AdmissionBatch[]
+  curricula          Curriculum[]
 }
 
 model AcademicYear {
@@ -2878,4 +2881,192 @@ model TransportPermission {
 
   @@unique([role, section])
   @@map("transport_permissions")
+}
+
+// ============================================================================
+// PHASE 1.3B — NORMALIZED ACADEMIC STRUCTURE & CURRICULUM VERSIONING
+// Strictly additive models; zero impact on existing tables or rows.
+// ============================================================================
+
+model Branch {
+  id             String   @id @default(cuid())
+  code           String   @unique
+  name           String
+  departmentCode String
+  programmeId    String?
+  programme      Programme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+  intakeCapacity Int?
+  status         String   @default("Active")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  batches        AdmissionBatch[]
+  curricula      Curriculum[]
+
+  @@index([departmentCode])
+  @@index([programmeId])
+}
+
+model Curriculum {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  programmeId String?
+  programme   Programme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+  branchId    String?
+  branch      Branch?    @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  versions    CurriculumVersion[]
+
+  @@index([programmeId])
+  @@index([branchId])
+}
+
+model CurriculumVersion {
+  id             String   @id @default(cuid())
+  curriculumId   String
+  curriculum     Curriculum @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  versionLabel   String
+  regulationYear Int
+  status         String   @default("DRAFT")
+  publishedAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  subjects       CurriculumSubject[]
+  batches        AdmissionBatch[]
+
+  @@unique([curriculumId, versionLabel])
+  @@index([status])
+}
+
+model CurriculumSubject {
+  id                  String   @id @default(cuid())
+  curriculumVersionId String
+  curriculumVersion   CurriculumVersion @relation(fields: [curriculumVersionId], references: [id], onDelete: Cascade)
+  semesterNumber      Int
+  subjectCode         String
+  subjectName         String
+  category            String   @default("Core")
+  credits             Int      @default(4)
+  electiveGroup       String?
+  isMandatory         Boolean  @default(true)
+  createdAt           DateTime @default(now())
+
+  @@unique([curriculumVersionId, semesterNumber, subjectCode])
+  @@index([curriculumVersionId, semesterNumber])
+}
+
+model AdmissionBatch {
+  id                     String   @id @default(cuid())
+  batchCode              String   @unique
+  name                   String
+  admissionYear          Int
+  expectedGraduationYear Int
+  programmeId            String?
+  programme              Programme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+  branchId               String?
+  branch                 Branch?    @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  curriculumVersionId    String?
+  curriculumVersion      CurriculumVersion? @relation(fields: [curriculumVersionId], references: [id], onDelete: SetNull)
+  status                 String   @default("Active")
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([programmeId])
+  @@index([branchId])
+  @@index([status])
+}
+
+// ============================================================================
+// PHASE 1.4A — CENTRALIZED MANUAL ATTENDANCE MANAGEMENT
+// Strictly additive models; preserves legacy AttendanceRecord untouched.
+// ============================================================================
+
+model AttendancePolicy {
+  id                  String   @id @default(cuid())
+  name                String   @unique
+  targetRatio         Float    @default(0.75)
+  lateCredit          Float    @default(1.0)
+  excusedCredit       Float    @default(1.0)
+  onDutyCredit        Float    @default(1.0)
+  theoryWeight        Float    @default(1.0)
+  labWeight           Float    @default(1.0)
+  backdateDaysAllowed Int      @default(7)
+  isDefault           Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model AttendanceSession {
+  id               String   @id @default(cuid())
+  courseOfferingId String
+  facultyId        String
+  department       String
+  academicYear     String
+  semester         String
+  section          String
+  subjectCode      String
+  subjectName      String
+  attendanceDate   String
+  periodNumber     Int
+  startTime        String?
+  endTime          String?
+  sessionType      String   @default("Theory")
+  method           String   @default("MANUAL")
+  status           String   @default("DRAFT")
+  version          Int      @default(1)
+  createdBy        String
+  submittedBy      String?
+  submittedAt      DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  records          StudentAttendance[]
+  corrections      AttendanceCorrectionRequest[]
+
+  @@unique([courseOfferingId, section, attendanceDate, periodNumber])
+  @@index([facultyId, attendanceDate])
+  @@index([department, semester, section])
+  @@index([status])
+}
+
+model StudentAttendance {
+  id            String   @id @default(cuid())
+  sessionId     String
+  session       AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId     String
+  status        String
+  markingMethod String   @default("MANUAL")
+  markedBy      String
+  remarks       String?
+  markedAt      DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([sessionId, studentId])
+  @@index([studentId])
+  @@index([status])
+}
+
+model AttendanceCorrectionRequest {
+  id              String   @id @default(cuid())
+  sessionId       String
+  session         AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId       String
+  originalStatus  String
+  requestedStatus String
+  reason          String
+  status          String   @default("PENDING")
+  requestedBy     String
+  reviewedBy      String?
+  decisionNotes   String?
+  decidedAt       DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([studentId])
+  @@index([sessionId])
+  @@index([status])
 }

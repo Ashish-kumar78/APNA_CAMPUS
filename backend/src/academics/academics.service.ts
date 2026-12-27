@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 const FALLBACK_DEPARTMENTS = [
@@ -127,101 +127,295 @@ export class AcademicsService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  // Departments
+  // Departments — strictly database-backed with live aggregate counts
   async getDepartments() {
-    try {
-      const rows = await this.prisma.department.findMany({ orderBy: { code: 'asc' } });
-      if (rows && rows.length > 0) return rows;
-      return FALLBACK_DEPARTMENTS;
-    } catch (err: any) {
-      this.logger.warn(`Database connection dropped during getDepartments (${err?.message}). Retrying once...`);
-      try {
-        await new Promise((r) => setTimeout(r, 600));
-        const retryRows = await this.prisma.department.findMany({ orderBy: { code: 'asc' } });
-        if (retryRows && retryRows.length > 0) return retryRows;
-      } catch {}
-      return FALLBACK_DEPARTMENTS;
-    }
+    const [rows, facultyRows, studentRows, subjectRows] = await Promise.all([
+      this.prisma.department.findMany({ orderBy: { code: 'asc' } }),
+      this.prisma.faculty.findMany({ select: { department: true, status: true } }),
+      this.prisma.student.findMany({ select: { department: true } }),
+      this.prisma.subject.findMany({ select: { department: true } }),
+    ]);
+
+    return rows.map((d) => {
+      const codeLc = d.code.toLowerCase();
+      const nameLc = d.name.toLowerCase();
+      const matches = (val?: string | null) => {
+        const v = String(val || '').trim().toLowerCase();
+        return v === codeLc || v === nameLc || (nameLc && v.includes(codeLc));
+      };
+      const liveFacultyCount = facultyRows.filter((f) => matches(f.department)).length;
+      const liveActiveFacultyCount = facultyRows.filter((f) => matches(f.department) && f.status.toLowerCase() === 'active').length;
+      const liveStudentsCount = studentRows.filter((s) => matches(s.department)).length;
+      const liveSubjectsCount = subjectRows.filter((s) => matches(s.department)).length;
+      return {
+        ...d,
+        studentsCount: liveStudentsCount,
+        facultyCount: liveFacultyCount,
+        activeFacultyCount: liveActiveFacultyCount,
+        subjectsCount: liveSubjectsCount,
+      };
+    });
   }
 
   async createDepartment(data: any) {
-    return this.prisma.department.create({ data });
+    const code = String(data?.code || '').trim().toUpperCase();
+    const name = String(data?.name || '').trim();
+    if (!code || !name) {
+      throw new BadRequestException('Department code and name are required.');
+    }
+    const existing = await this.prisma.department.findFirst({
+      where: { OR: [{ code: { equals: code, mode: 'insensitive' } }, { name: { equals: name, mode: 'insensitive' } }] },
+    });
+    if (existing) {
+      throw new BadRequestException(`Department with code '${code}' or name '${name}' already exists.`);
+    }
+    return this.prisma.department.create({
+      data: {
+        code,
+        name,
+        hod: String(data?.hod || 'Vacant').trim(),
+        hodEmail: String(data?.hodEmail || '').trim(),
+        status: String(data?.status || 'Active').trim(),
+      },
+    });
   }
 
   async updateDepartment(id: string, data: any) {
-    return this.prisma.department.update({ where: { id }, data });
+    const safeData: any = {};
+    if (data?.name !== undefined) safeData.name = String(data.name).trim();
+    if (data?.code !== undefined) safeData.code = String(data.code).trim().toUpperCase();
+    if (data?.hod !== undefined) safeData.hod = String(data.hod).trim();
+    if (data?.hodEmail !== undefined) safeData.hodEmail = String(data.hodEmail).trim();
+    if (data?.status !== undefined) safeData.status = String(data.status).trim();
+    return this.prisma.department.update({ where: { id }, data: safeData });
   }
 
   async deleteDepartment(id: string) {
+    const dept = await this.prisma.department.findUnique({ where: { id } });
+    if (!dept) throw new NotFoundException(`Department '${id}' not found.`);
+    const [students, faculty, offerings] = await Promise.all([
+      this.prisma.student.count({
+        where: { OR: [{ department: { equals: dept.code, mode: 'insensitive' } }, { department: { equals: dept.name, mode: 'insensitive' } }] },
+      }),
+      this.prisma.faculty.count({
+        where: { OR: [{ department: { equals: dept.code, mode: 'insensitive' } }, { department: { equals: dept.name, mode: 'insensitive' } }] },
+      }),
+      this.prisma.courseOffering.count({
+        where: { OR: [{ department: { equals: dept.code, mode: 'insensitive' } }, { department: { equals: dept.name, mode: 'insensitive' } }] },
+      }),
+    ]);
+    if (students > 0 || faculty > 0 || offerings > 0) {
+      throw new BadRequestException(
+        `Cannot delete department '${dept.code}' because it has linked academic records (${students} students, ${faculty} faculty, ${offerings} course offerings). Deactivate it instead.`,
+      );
+    }
     return this.prisma.department.delete({ where: { id } });
   }
 
-  // Semesters
+  // Academic Structure Dashboard — real aggregate DB queries
+  async getAcademicDashboard() {
+    const [
+      activeSession,
+      totalSessions,
+      totalProgrammes,
+      totalDepartments,
+      totalSemesters,
+      totalSections,
+      totalSubjects,
+      totalOfferings,
+      unassignedOfferings,
+      enrolledStudents,
+      totalFaculty,
+      assignedFacultyRows,
+    ] = await Promise.all([
+      this.prisma.academicYear.findFirst({ where: { isCurrent: true } }),
+      this.prisma.academicYear.count(),
+      this.prisma.programme.count(),
+      this.prisma.department.count(),
+      this.prisma.semester.count(),
+      this.prisma.section.count(),
+      this.prisma.subject.count(),
+      this.prisma.courseOffering.count(),
+      this.prisma.courseOffering.count({ where: { facultyAssignments: { none: {} } } }),
+      this.prisma.student.count(),
+      this.prisma.faculty.count({ where: { status: { equals: 'Active', mode: 'insensitive' } } }),
+      this.prisma.facultyAssignment.findMany({ select: { facultyId: true }, distinct: ['facultyId'] }),
+    ]);
+
+    return {
+      activeAcademicSession: activeSession?.year || null,
+      totalAcademicSessions: totalSessions,
+      totalProgrammes,
+      totalDepartments,
+      totalSemesters,
+      totalSections,
+      totalSubjects,
+      totalCourseOfferings: totalOfferings,
+      unassignedSubjects: unassignedOfferings,
+      enrolledStudents,
+      totalFaculty,
+      assignedFaculty: assignedFacultyRows.length,
+    };
+  }
+
+  async activateAcademicYear(id: string, actor = 'SYSTEM') {
+    const target = await this.prisma.academicYear.findFirst({ where: { OR: [{ id }, { year: id }] } });
+    if (!target) throw new NotFoundException(`Academic session '${id}' not found.`);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.academicYear.updateMany({ data: { isCurrent: false } });
+      return tx.academicYear.update({ where: { id: target.id }, data: { isCurrent: true } });
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        user: actor,
+        role: 'ADMIN',
+        action: 'ACADEMICS:SESSION_ACTIVATED',
+        target: updated.year,
+        status: 'SUCCESS',
+        changedAt: new Date().toISOString(),
+        reason: `Activated academic session ${updated.year} (historical sessions preserved).`,
+      },
+    }).catch(() => {});
+    return updated;
+  }
+
+  // Semesters — dynamic DB CRUD
   async getSemesters() {
-    try {
-      return await this.prisma.semester.findMany({ orderBy: { number: 'asc' } });
-    } catch (err: any) {
-      this.logger.warn(`Database connection dropped during getSemesters (${err?.message}). Returning fallback.`);
-      return [
-        { id: 'sem-1', number: 1, name: 'Semester 1' },
-        { id: 'sem-2', number: 2, name: 'Semester 2' },
-        { id: 'sem-3', number: 3, name: 'Semester 3' },
-        { id: 'sem-4', number: 4, name: 'Semester 4' },
-        { id: 'sem-5', number: 5, name: 'Semester 5' },
-        { id: 'sem-6', number: 6, name: 'Semester 6' },
-        { id: 'sem-7', number: 7, name: 'Semester 7' },
-        { id: 'sem-8', number: 8, name: 'Semester 8' }
-      ];
-    }
+    return this.prisma.semester.findMany({ orderBy: { number: 'asc' } });
   }
 
-  // Sections
+  async createSemester(data: any) {
+    const num = Number(data?.number);
+    if (!Number.isInteger(num) || num < 1 || num > 20) {
+      throw new BadRequestException('Semester number must be an integer between 1 and 20.');
+    }
+    const existing = await this.prisma.semester.findUnique({ where: { number: num } });
+    if (existing) throw new BadRequestException(`Semester ${num} already exists.`);
+    return this.prisma.semester.create({
+      data: {
+        number: num,
+        label: String(data?.label || `Semester ${num}`).trim(),
+        year: String(data?.year || `Year ${Math.ceil(num / 2)}`).trim(),
+        academicYear: String(data?.academicYear || '2026-27').trim(),
+        status: String(data?.status || 'Active').trim(),
+        subjectsCount: Number(data?.subjectsCount) || 0,
+        studentsCount: Number(data?.studentsCount) || 0,
+      },
+    });
+  }
+
+  async updateSemester(id: string, data: any) {
+    const safe: any = {};
+    if (data?.label !== undefined) safe.label = String(data.label).trim();
+    if (data?.year !== undefined) safe.year = String(data.year).trim();
+    if (data?.academicYear !== undefined) safe.academicYear = String(data.academicYear).trim();
+    if (data?.status !== undefined) safe.status = String(data.status).trim();
+    return this.prisma.semester.update({ where: { id }, data: safe });
+  }
+
+  // Sections — dynamic DB CRUD with advisor & room
   async getSections() {
-    try {
-      return await this.prisma.section.findMany({ orderBy: { semester: 'asc' } });
-    } catch (err: any) {
-      this.logger.warn(`Database connection dropped during getSections (${err?.message}). Returning fallback.`);
-      return [
-        { id: 'sec-a', name: 'Section A', semester: 'Semester 5' },
-        { id: 'sec-b', name: 'Section B', semester: 'Semester 5' },
-        { id: 'sec-c', name: 'Section C', semester: 'Semester 5' }
-      ];
-    }
+    return this.prisma.section.findMany({ orderBy: [{ semester: 'asc' }, { section: 'asc' }] });
   }
 
-  // Subjects
+  async createSection(data: any) {
+    const semester = String(data?.semester || '').trim();
+    const section = String(data?.section || '').trim();
+    const department = String(data?.department || '').trim();
+    if (!semester || !section || !department) {
+      throw new BadRequestException('Semester, section name, and department are required.');
+    }
+    const dup = await this.prisma.section.findFirst({
+      where: {
+        semester: { equals: semester, mode: 'insensitive' },
+        section: { equals: section, mode: 'insensitive' },
+        department: { equals: department, mode: 'insensitive' },
+      },
+    });
+    if (dup) throw new BadRequestException(`Section '${section}' already exists for ${department} (${semester}).`);
+    return this.prisma.section.create({
+      data: {
+        semester,
+        section,
+        department,
+        studentsCount: Number(data?.studentsCount) || 0,
+        room: data?.room ? String(data.room).trim() : null,
+        facultyCoordinator: data?.facultyCoordinator ? String(data.facultyCoordinator).trim() : null,
+        classRepresentative: data?.classRepresentative ? String(data.classRepresentative).trim() : null,
+      },
+    });
+  }
+
+  async updateSection(id: string, data: any) {
+    const safe: any = {};
+    if (data?.section !== undefined) safe.section = String(data.section).trim();
+    if (data?.room !== undefined) safe.room = data.room ? String(data.room).trim() : null;
+    if (data?.facultyCoordinator !== undefined) safe.facultyCoordinator = data.facultyCoordinator ? String(data.facultyCoordinator).trim() : null;
+    if (data?.classRepresentative !== undefined) safe.classRepresentative = data.classRepresentative ? String(data.classRepresentative).trim() : null;
+    return this.prisma.section.update({ where: { id }, data: safe });
+  }
+
+  // Subjects — centralized DB catalogue with duplicate guard & safe delete
   async getSubjects(department?: string, semester?: string) {
     const where: any = {};
-    if (department && department !== 'All') where.department = department;
-    if (semester && semester !== 'All') where.semester = semester;
-    try {
-      return await this.prisma.subject.findMany({ where, orderBy: { code: 'asc' } });
-    } catch (err: any) {
-      this.logger.warn(`Database connection dropped during getSubjects (${err?.message}). Retrying once...`);
-      try {
-        await new Promise((r) => setTimeout(r, 600));
-        return await this.prisma.subject.findMany({ where, orderBy: { code: 'asc' } });
-      } catch {
-        return [
-          { id: 'sub-cs501', code: 'CS501', name: 'Data Structures & Algorithms', credits: 4, department: 'CSE', semester: 'Semester 3' },
-          { id: 'sub-cs502', code: 'CS502', name: 'Operating Systems', credits: 4, department: 'CSE', semester: 'Semester 5' },
-          { id: 'sub-cs503', code: 'CS503', name: 'Database Management Systems', credits: 4, department: 'CSE', semester: 'Semester 5' },
-          { id: 'sub-cs504', code: 'CS504', name: 'Artificial Intelligence & Neural Nets', credits: 4, department: 'CSE', semester: 'Semester 5' }
-        ];
-      }
-    }
+    if (department && department !== 'All') where.department = { contains: department.trim(), mode: 'insensitive' };
+    if (semester && semester !== 'All') where.semester = semester.trim();
+    return this.prisma.subject.findMany({ where, orderBy: { code: 'asc' } });
   }
 
   async createSubject(data: any) {
-    return this.prisma.subject.create({ data });
+    const code = String(data?.code || '').trim().toUpperCase();
+    const name = String(data?.name || '').trim();
+    if (!code || !name) throw new BadRequestException('Subject code and name are required.');
+    const existing = await this.prisma.subject.findUnique({ where: { code } });
+    if (existing) throw new BadRequestException(`Subject with code '${code}' already exists.`);
+    return this.prisma.subject.create({
+      data: {
+        code,
+        name,
+        department: String(data?.department || 'CSE').trim(),
+        semester: String(data?.semester || 'Semester 1').trim(),
+        credits: Number(data?.credits) || 4,
+        type: String(data?.type || 'Theory').trim(),
+        assignedFaculty: data?.assignedFaculty || null,
+        status: String(data?.status || 'Active').trim(),
+      },
+    });
   }
 
   async updateSubject(id: string, data: any) {
-    return this.prisma.subject.update({ where: { id }, data });
+    const safe: any = {};
+    if (data?.name !== undefined) safe.name = String(data.name).trim();
+    if (data?.department !== undefined) safe.department = String(data.department).trim();
+    if (data?.semester !== undefined) safe.semester = String(data.semester).trim();
+    if (data?.credits !== undefined) safe.credits = Number(data.credits) || 4;
+    if (data?.type !== undefined) safe.type = String(data.type).trim();
+    if (data?.status !== undefined) safe.status = String(data.status).trim();
+    return this.prisma.subject.update({ where: { id }, data: safe });
   }
 
   async deleteSubject(id: string) {
+    const sub = await this.prisma.subject.findUnique({ where: { id } });
+    if (!sub) throw new NotFoundException(`Subject '${id}' not found.`);
+    const linkedOfferings = await this.prisma.courseOffering.count({ where: { subjectCode: sub.code } });
+    if (linkedOfferings > 0) {
+      throw new BadRequestException(
+        `Cannot delete subject '${sub.code}' because it is referenced by ${linkedOfferings} course offering(s). Deactivate it instead.`,
+      );
+    }
     return this.prisma.subject.delete({ where: { id } });
+  }
+
+  async exportSubjectsCsv(department?: string, semester?: string): Promise<string> {
+    const rows = await this.getSubjects(department, semester);
+    const cell = (v: unknown) => {
+      const raw = String(v ?? '');
+      const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const header = ['Code', 'Name', 'Department', 'Semester', 'Credits', 'Type', 'Status'];
+    const lines = rows.map((r) => [cell(r.code), cell(r.name), cell(r.department), cell(r.semester), cell(r.credits), cell(r.type), cell(r.status)].join(','));
+    return [header.join(','), ...lines].join('\n');
   }
 
   // Timetable
@@ -500,24 +694,89 @@ export class AcademicsService {
     });
   }
 
+  async previewSemesterPromotion(params: { department?: string; semester: string; targetSemester: string; academicYear?: string }) {
+    const where: any = { semester: params.semester };
+    if (params.department && params.department !== 'All') {
+      where.OR = [
+        { department: { equals: params.department, mode: 'insensitive' } },
+        { deptCode: { equals: params.department, mode: 'insensitive' } },
+      ];
+    }
+    const students = await this.prisma.student.findMany({
+      where,
+      select: { id: true, studentId: true, rollNumber: true, name: true, department: true, semester: true, section: true, status: true, cgpa: true },
+      orderBy: { studentId: 'asc' },
+    });
+    return {
+      sourceSemester: params.semester,
+      targetSemester: params.targetSemester,
+      academicYear: params.academicYear || null,
+      totalCandidates: students.length,
+      eligibleCount: students.filter((s) => String(s.status).toLowerCase() === 'active').length,
+      reviewRequiredCount: students.filter((s) => String(s.status).toLowerCase() !== 'active').length,
+      candidates: students,
+    };
+  }
+
+  async createEnrollmentRecord(data: { studentId: string; academicYear: string; semester: string; section?: string; programmeId?: string }) {
+    const student = await this.prisma.student.findFirst({
+      where: { OR: [{ id: data.studentId }, { studentId: data.studentId }, { rollNumber: data.studentId }] },
+    });
+    if (!student) throw new NotFoundException(`Student '${data.studentId}' not found.`);
+    const dup = await this.prisma.studentEnrollment.findFirst({
+      where: { studentId: student.id, academicYear: data.academicYear, semester: data.semester, status: 'Enrolled' },
+    });
+    if (dup) throw new BadRequestException(`Student '${student.studentId}' already has an active enrollment for ${data.semester} (${data.academicYear}).`);
+    return this.prisma.studentEnrollment.create({
+      data: {
+        studentId: student.id,
+        programmeId: data.programmeId || student.programmeId,
+        academicYear: data.academicYear,
+        semester: data.semester,
+        section: data.section || student.section || 'Section A',
+        status: 'Enrolled',
+      },
+      include: { programme: true },
+    });
+  }
+
+  async getAcademicHistory() {
+    const [logs, promotions] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where: { action: { startsWith: 'ACADEMICS:' } },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      this.prisma.studentEnrollment.findMany({
+        where: { promotedAt: { not: null } },
+        include: { student: { select: { studentId: true, name: true, department: true } } },
+        orderBy: { promotedAt: 'desc' },
+        take: 50,
+      }),
+    ]);
+    return { auditEvents: logs, promotions };
+  }
+
   async promoteStudentSemester(data: {
     studentId: string;
     targetSemester: string;
     academicYear: string;
     section?: string;
     previousSemesterSgpa?: number;
-  }) {
-    const student = await this.prisma.student.findUnique({
-      where: { id: data.studentId },
+  }, actor = 'SYSTEM') {
+    const student = await this.prisma.student.findFirst({
+      where: { OR: [{ id: data.studentId }, { studentId: data.studentId }, { rollNumber: data.studentId }] },
     });
 
     if (!student) {
-      throw new Error(`Student ${data.studentId} not found.`);
+      throw new NotFoundException(`Student '${data.studentId}' not found.`);
+    }
+    if (student.semester === data.targetSemester && student.academicYear === data.academicYear) {
+      throw new BadRequestException(`Student '${student.studentId}' is already in ${data.targetSemester} (${data.academicYear}).`);
     }
 
-    // Atomic transaction: mark prior enrollment as Promoted/Completed and create new semester enrollment
-    return this.prisma.$transaction(async (tx) => {
-      // 1. Update previous active enrollment
+    // Atomic transaction: mark prior enrollment as Completed and create new semester enrollment (no fabricated attendanceRate!)
+    const result = await this.prisma.$transaction(async (tx) => {
       await tx.studentEnrollment.updateMany({
         where: {
           studentId: student.id,
@@ -526,12 +785,11 @@ export class AcademicsService {
         },
         data: {
           status: 'Completed',
-          sgpa: data.previousSemesterSgpa || student.cgpa,
+          ...(data.previousSemesterSgpa !== undefined ? { sgpa: data.previousSemesterSgpa } : {}),
           promotedAt: new Date(),
         },
       });
 
-      // 2. Create next semester enrollment
       const newEnrollment = await tx.studentEnrollment.create({
         data: {
           studentId: student.id,
@@ -540,12 +798,9 @@ export class AcademicsService {
           semester: data.targetSemester,
           section: data.section || student.section,
           status: 'Enrolled',
-          cgpa: student.cgpa,
-          attendanceRate: 100,
         },
       });
 
-      // 3. Update student record current semester
       const updatedStudent = await tx.student.update({
         where: { id: student.id },
         data: {
@@ -557,6 +812,22 @@ export class AcademicsService {
 
       return { student: updatedStudent, enrollment: newEnrollment };
     });
+
+    await this.prisma.auditLog.create({
+      data: {
+        user: actor,
+        role: 'ADMIN',
+        action: 'ACADEMICS:STUDENT_PROMOTED',
+        target: student.studentId,
+        oldValue: JSON.stringify({ semester: student.semester, academicYear: student.academicYear }),
+        newValue: JSON.stringify({ semester: data.targetSemester, academicYear: data.academicYear }),
+        status: 'SUCCESS',
+        changedAt: new Date().toISOString(),
+        reason: `Promoted ${student.studentId} from ${student.semester} to ${data.targetSemester} (${data.academicYear})`,
+      },
+    }).catch(() => {});
+
+    return result;
   }
 
   // ==========================================
@@ -1130,5 +1401,224 @@ export class AcademicsService {
 
   async applySupplementary(data: any) {
     return { success: true, message: `Supplementary examination application submitted for paper ${data.subjectCode || 'selected subject'}. Application token generated.`, data };
+  }
+
+  // ==========================================
+  // PHASE 1.3B — BRANCHES, ADMISSION BATCHES & CURRICULUM VERSIONING
+  // ==========================================
+  async getBranches(departmentCode?: string) {
+    return this.prisma.branch.findMany({
+      where: departmentCode ? { departmentCode: { equals: departmentCode.trim(), mode: 'insensitive' } } : undefined,
+      include: { programme: true, _count: { select: { batches: true, curricula: true } } },
+      orderBy: [{ departmentCode: 'asc' }, { code: 'asc' }],
+    });
+  }
+
+  async createBranch(data: any) {
+    const code = String(data?.code || '').trim().toUpperCase();
+    const name = String(data?.name || '').trim();
+    const departmentCode = String(data?.departmentCode || '').trim().toUpperCase();
+    if (!code || !name || !departmentCode) {
+      throw new BadRequestException('Branch code, name, and departmentCode are required.');
+    }
+    const existing = await this.prisma.branch.findUnique({ where: { code } });
+    if (existing) throw new BadRequestException(`Branch '${code}' already exists.`);
+    return this.prisma.branch.create({
+      data: {
+        code,
+        name,
+        departmentCode,
+        programmeId: data?.programmeId || null,
+        intakeCapacity: data?.intakeCapacity !== undefined ? Number(data.intakeCapacity) || null : null,
+        status: String(data?.status || 'Active').trim(),
+      },
+      include: { programme: true },
+    });
+  }
+
+  async updateBranch(id: string, data: any) {
+    const safe: any = {};
+    if (data?.name !== undefined) safe.name = String(data.name).trim();
+    if (data?.departmentCode !== undefined) safe.departmentCode = String(data.departmentCode).trim().toUpperCase();
+    if (data?.programmeId !== undefined) safe.programmeId = data.programmeId || null;
+    if (data?.intakeCapacity !== undefined) safe.intakeCapacity = Number(data.intakeCapacity) || null;
+    if (data?.status !== undefined) safe.status = String(data.status).trim();
+    return this.prisma.branch.update({ where: { id }, data: safe });
+  }
+
+  async getAdmissionBatches(filter?: { branchId?: string; programmeId?: string }) {
+    return this.prisma.admissionBatch.findMany({
+      where: {
+        ...(filter?.branchId ? { branchId: filter.branchId } : {}),
+        ...(filter?.programmeId ? { programmeId: filter.programmeId } : {}),
+      },
+      include: { programme: true, branch: true, curriculumVersion: { include: { curriculum: true } } },
+      orderBy: [{ admissionYear: 'desc' }, { batchCode: 'asc' }],
+    });
+  }
+
+  async createAdmissionBatch(data: any) {
+    const batchCode = String(data?.batchCode || '').trim().toUpperCase();
+    const admissionYear = Number(data?.admissionYear);
+    const expectedGraduationYear = Number(data?.expectedGraduationYear);
+    if (!batchCode || !Number.isInteger(admissionYear) || !Number.isInteger(expectedGraduationYear) || expectedGraduationYear < admissionYear) {
+      throw new BadRequestException('Valid batchCode, admissionYear, and expectedGraduationYear (>= admissionYear) are required.');
+    }
+    const existing = await this.prisma.admissionBatch.findUnique({ where: { batchCode } });
+    if (existing) throw new BadRequestException(`Admission batch '${batchCode}' already exists.`);
+    return this.prisma.admissionBatch.create({
+      data: {
+        batchCode,
+        name: String(data?.name || `Batch ${batchCode}`).trim(),
+        admissionYear,
+        expectedGraduationYear,
+        programmeId: data?.programmeId || null,
+        branchId: data?.branchId || null,
+        curriculumVersionId: data?.curriculumVersionId || null,
+        status: String(data?.status || 'Active').trim(),
+      },
+      include: { programme: true, branch: true, curriculumVersion: true },
+    });
+  }
+
+  async updateAdmissionBatch(id: string, data: any) {
+    const safe: any = {};
+    if (data?.name !== undefined) safe.name = String(data.name).trim();
+    if (data?.curriculumVersionId !== undefined) safe.curriculumVersionId = data.curriculumVersionId || null;
+    if (data?.status !== undefined) safe.status = String(data.status).trim();
+    return this.prisma.admissionBatch.update({ where: { id }, data: safe });
+  }
+
+  async getCurricula() {
+    return this.prisma.curriculum.findMany({
+      include: {
+        programme: true,
+        branch: true,
+        versions: {
+          include: { subjects: { orderBy: [{ semesterNumber: 'asc' }, { subjectCode: 'asc' }] } },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+      orderBy: { code: 'asc' },
+    });
+  }
+
+  async createCurriculum(data: any) {
+    const code = String(data?.code || '').trim().toUpperCase();
+    const name = String(data?.name || '').trim();
+    if (!code || !name) throw new BadRequestException('Curriculum code and name are required.');
+    const existing = await this.prisma.curriculum.findUnique({ where: { code } });
+    if (existing) throw new BadRequestException(`Curriculum '${code}' already exists.`);
+    return this.prisma.curriculum.create({
+      data: { code, name, programmeId: data?.programmeId || null, branchId: data?.branchId || null },
+      include: { programme: true, branch: true, versions: true },
+    });
+  }
+
+  async createCurriculumVersion(curriculumId: string, data: any) {
+    const versionLabel = String(data?.versionLabel || '').trim();
+    const regulationYear = Number(data?.regulationYear);
+    if (!versionLabel || !Number.isInteger(regulationYear)) {
+      throw new BadRequestException('versionLabel and regulationYear are required.');
+    }
+    const existing = await this.prisma.curriculumVersion.findFirst({ where: { curriculumId, versionLabel } });
+    if (existing) throw new BadRequestException(`Version '${versionLabel}' already exists for this curriculum.`);
+    return this.prisma.curriculumVersion.create({
+      data: { curriculumId, versionLabel, regulationYear, status: 'DRAFT' },
+      include: { subjects: true },
+    });
+  }
+
+  async addCurriculumSubject(versionId: string, data: any) {
+    const version = await this.prisma.curriculumVersion.findUnique({ where: { id: versionId } });
+    if (!version) throw new NotFoundException(`Curriculum version '${versionId}' not found.`);
+    if (version.status === 'PUBLISHED' || version.status === 'ARCHIVED') {
+      throw new BadRequestException(`Cannot modify a ${version.status} curriculum version. Duplicate it into a new DRAFT version instead.`);
+    }
+    const sem = Number(data?.semesterNumber);
+    const code = String(data?.subjectCode || '').trim().toUpperCase();
+    const name = String(data?.subjectName || '').trim();
+    if (!Number.isInteger(sem) || sem < 1 || !code || !name) {
+      throw new BadRequestException('semesterNumber, subjectCode, and subjectName are required.');
+    }
+    return this.prisma.curriculumSubject.create({
+      data: {
+        curriculumVersionId: versionId,
+        semesterNumber: sem,
+        subjectCode: code,
+        subjectName: name,
+        category: String(data?.category || 'Core').trim(),
+        credits: Number(data?.credits) || 4,
+        electiveGroup: data?.electiveGroup ? String(data.electiveGroup).trim() : null,
+        isMandatory: data?.isMandatory !== undefined ? Boolean(data.isMandatory) : true,
+      },
+    });
+  }
+
+  async transitionCurriculumVersionStatus(versionId: string, nextStatus: string, actor = 'SYSTEM') {
+    const allowed: Record<string, string[]> = {
+      DRAFT: ['UNDER_REVIEW', 'PUBLISHED', 'ARCHIVED'],
+      UNDER_REVIEW: ['DRAFT', 'PUBLISHED', 'ARCHIVED'],
+      PUBLISHED: ['ARCHIVED'],
+      ARCHIVED: [],
+    };
+    const version = await this.prisma.curriculumVersion.findUnique({ where: { id: versionId } });
+    if (!version) throw new NotFoundException(`Curriculum version '${versionId}' not found.`);
+    const target = String(nextStatus || '').trim().toUpperCase();
+    if (!allowed[version.status]?.includes(target)) {
+      throw new BadRequestException(`Invalid transition from ${version.status} to ${target}.`);
+    }
+    const updated = await this.prisma.curriculumVersion.update({
+      where: { id: versionId },
+      data: { status: target, ...(target === 'PUBLISHED' ? { publishedAt: new Date() } : {}) },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        user: actor,
+        role: 'ADMIN',
+        action: `CURRICULUM:${target}`,
+        target: versionId,
+        oldValue: JSON.stringify({ status: version.status }),
+        newValue: JSON.stringify({ status: target }),
+        status: 'SUCCESS',
+        changedAt: new Date().toISOString(),
+        reason: `Curriculum version ${version.versionLabel} transitioned ${version.status} -> ${target}`,
+      },
+    }).catch(() => {});
+    return updated;
+  }
+
+  async duplicateCurriculumVersion(sourceVersionId: string, versionLabel: string, regulationYear?: number) {
+    if (!versionLabel?.trim()) throw new BadRequestException('New versionLabel is required.');
+    const source = await this.prisma.curriculumVersion.findUnique({
+      where: { id: sourceVersionId },
+      include: { subjects: true },
+    });
+    if (!source) throw new NotFoundException(`Source curriculum version '${sourceVersionId}' not found.`);
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.curriculumVersion.create({
+        data: {
+          curriculumId: source.curriculumId,
+          versionLabel: versionLabel.trim(),
+          regulationYear: regulationYear || source.regulationYear,
+          status: 'DRAFT',
+        },
+      });
+      if (source.subjects.length > 0) {
+        await tx.curriculumSubject.createMany({
+          data: source.subjects.map((s) => ({
+            curriculumVersionId: created.id,
+            semesterNumber: s.semesterNumber,
+            subjectCode: s.subjectCode,
+            subjectName: s.subjectName,
+            category: s.category,
+            credits: s.credits,
+            electiveGroup: s.electiveGroup,
+            isMandatory: s.isMandatory,
+          })),
+        });
+      }
+      return tx.curriculumVersion.findUnique({ where: { id: created.id }, include: { subjects: true } });
+    });
   }
 }

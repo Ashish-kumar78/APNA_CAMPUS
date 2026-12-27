@@ -9,14 +9,19 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
 import { ManagementService, ProposalDecisionDto } from './management.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { Permissions } from '../auth/permissions.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { normalizeRole } from '../rbac/rbac';
 
 @ApiTags('Management & Governance Portal')
 @Controller('management')
 @UseGuards(JwtAuthGuard)
+@Roles(Role.MANAGEMENT, Role.SUPER_ADMIN, Role.PRINCIPAL)
+@Permissions('governance.read')
 @ApiBearerAuth()
 export class ManagementController {
   constructor(private readonly managementService: ManagementService) {}

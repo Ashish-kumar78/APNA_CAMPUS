@@ -13,6 +13,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ComplaintsService, ComplaintFilter } from './complaints.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { Public } from '../auth/public.decorator';
 import { normalizeRole } from '../rbac/rbac';
 
 @ApiTags('Anonymous Complaints & Grievance Management')
@@ -24,12 +25,14 @@ export class ComplaintsController {
   // PUBLIC / STUDENT ENDPOINTS (Zero identity tracking)
   // ============================================================================
 
+  @Public()
   @Get('options')
   @ApiOperation({ summary: 'Get complaint categories, faculty list, and subjects for submission form' })
   getOptions() {
     return { success: true, data: this.complaintsService.getOptions() };
   }
 
+  @Public()
   @Post('submit')
   @ApiOperation({ summary: 'Submit anonymous student complaint with zero-knowledge identity masking' })
   async submitComplaint(@Body() body: any) {
@@ -37,6 +40,7 @@ export class ComplaintsController {
     return result;
   }
 
+  @Public()
   @Get('track/:trackingId')
   @ApiOperation({ summary: 'Track complaint progress, responses, and HOD review status by tracking ID' })
   async trackComplaint(@Param('trackingId') trackingId: string) {

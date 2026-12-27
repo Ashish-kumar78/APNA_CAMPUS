@@ -71,8 +71,16 @@ function formatAcademicYear(academicYear) {
 }
 
 function mapApplicantFromApi(applicant, index) {
-  const documents = Array.isArray(applicant.documents) ? applicant.documents : [];
+  const rawDocs = applicant.documents;
+  const envelope = Array.isArray(rawDocs)
+    ? { list: rawDocs, workflowState: null, statusHistory: [] }
+    : rawDocs && typeof rawDocs === 'object'
+    ? rawDocs
+    : { list: [], workflowState: null, statusHistory: [] };
+  const documents = Array.isArray(envelope.list) ? envelope.list : [];
   const status = String(applicant.status || '').toUpperCase();
+  const workflowState = envelope.workflowState || status || 'APPLIED';
+  const statusHistory = Array.isArray(envelope.statusHistory) ? envelope.statusHistory : [];
   const documentsVerified = documents.length > 0 && documents.every(
     (document) => String(document.status || '').toLowerCase() === 'verified',
   );
@@ -99,7 +107,8 @@ function mapApplicantFromApi(applicant, index) {
     twelfthMarks: applicant.twelfthMarks ?? '',
     entranceExam: applicant.entranceExam || '',
     entranceRank: applicant.entranceRank ?? '',
-    admissionStatus: APPLICANT_STATUS_LABELS[status] || status || 'Unknown',
+    admissionStatus: APPLICANT_STATUS_LABELS[status] || workflowState || 'Unknown',
+    workflowState,
     docVerificationStatus: ['VERIFIED', 'APPROVED', 'ENROLLED'].includes(status) || documentsVerified
       ? 'Verified'
       : 'Pending',
@@ -108,16 +117,17 @@ function mapApplicantFromApi(applicant, index) {
     admissionRound: '',
     documents: documents.map((document, documentIndex) => ({
       id: document.id || `${applicant.id}-document-${documentIndex}`,
-      category: document.category || document.name || `Document ${documentIndex + 1}`,
+      category: document.docType || document.category || document.name || `Document ${documentIndex + 1}`,
       filename: document.filename || document.fileName || document.name || 'Not provided',
-      uploadDate: document.uploadDate || document.createdAt || 'Not available',
+      uploadDate: document.uploadedAt || document.uploadDate || document.createdAt || 'Not available',
       status: document.status || 'Pending',
       verifier: document.verifier || document.verifiedBy || 'Not reviewed',
-      remarks: document.remarks || '',
+      remarks: document.rejectionReason || document.remarks || '',
+      storageKey: document.storageKey || null,
     })),
     coursePreferences: [],
     staffReviewNotes: [],
-    statusHistory: [],
+    statusHistory,
     rejectionReason: applicant.rejectionReason || '',
   };
 }
@@ -755,9 +765,19 @@ export default function AdmissionsPortal({ account, onLogout, onSwitchRole }) {
         {activeView === 'doc_verification' && (
           <DocumentVerificationTab
             applicants={currentApplicants}
-            onVerifyDocument={(appId, docId, status, remarks, verifier) =>
-              admissionsStore.verifyDocument(appId, docId, status, remarks, verifier)
-            }
+            onUploadDocument={async (appId, payload) => {
+              await api.uploadAdmissionDocument(appId, payload);
+              await loadApplicantRegistry({ showLoading: false });
+            }}
+            onVerifyDocument={async (appId, docId, status, remarks, verifier) => {
+              const decision = /reject|resubmi/i.test(String(status || '')) ? 'REJECTED' : 'VERIFIED';
+              try {
+                await api.verifyAdmissionDocument(appId, docId, decision, remarks);
+                await loadApplicantRegistry({ showLoading: false });
+              } catch {
+                admissionsStore.verifyDocument(appId, docId, status, remarks, verifier);
+              }
+            }}
           />
         )}
 

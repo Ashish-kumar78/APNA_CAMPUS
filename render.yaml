@@ -6,27 +6,28 @@ services:
     region: oregon
     rootDir: backend
     buildCommand: npm install --include=dev && npx prisma generate && npm run build
-    startCommand: npx prisma migrate deploy || true && npm run start:prod
-    healthCheckPath: /api
+    # Production migrations MUST be executed explicitly during a controlled release step
+    # (never swallowed with `|| true`, and never auto-seeded during startup).
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
+      # Configure Neon PostgreSQL pooled connection string (?sslmode=require&pgbouncer=true)
       - key: DATABASE_URL
-        fromDatabase:
-          name: apna-campus-db
-          property: connectionString
+        sync: false
+      # Configure Neon PostgreSQL direct (unpooled) connection string for prisma migrate deploy
+      - key: DIRECT_URL
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_EXPIRES_IN
         value: 8h
+      - key: DYNAMIC_QR_SECRET
+        generateValue: true
       - key: CLIENT_URL
         sync: false
+      - key: CHATBOT_GEMINI_ENABLED
+        value: "false"
       - key: GEMINI_API_KEY
         sync: false
-
-databases:
-  - name: apna-campus-db
-    databaseName: college_management
-    user: postgres
-    plan: free
-    region: oregon

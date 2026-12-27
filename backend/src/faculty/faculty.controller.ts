@@ -11,15 +11,49 @@ import {
   ForbiddenException
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
 import { FacultyService } from './faculty.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { normalizeRole } from '../rbac/rbac';
 
 @ApiTags('Faculty Portal')
 @Controller('faculty')
+@UseGuards(JwtAuthGuard)
+@Roles(Role.FACULTY, Role.HOD, Role.PRINCIPAL, Role.ADMIN, Role.SUPER_ADMIN)
+@ApiBearerAuth()
 export class FacultyController {
   constructor(private readonly facultyService: FacultyService) {}
+
+  private resolveFacultyKey(user: any): string {
+    return String(user?.faculty?.employeeId || user?.identifier || user?.email || user?.name || user?.id || '').trim();
+  }
+
+  @Get('profile')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get authenticated faculty profile, assignments, and calculated workload' })
+  async getProfile(@CurrentUser() user: any) {
+    const role = normalizeRole(user.role);
+    const authorized = ['super_admin', 'principal', 'hod', 'faculty', 'admin'];
+    if (!authorized.includes(role)) {
+      throw new ForbiddenException(`Role ${user.role} is not authorized for Faculty Portal operations.`);
+    }
+    const key = this.resolveFacultyKey(user);
+    const data = await this.facultyService.getFacultyProfile(key, user.id);
+    return { success: true, data };
+  }
+
+  @Put('profile')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update authenticated faculty personal contact fields (restricted fields ignored)' })
+  async updateProfile(@CurrentUser() user: any, @Body() body: { phone?: string }) {
+    const key = this.resolveFacultyKey(user);
+    const data = await this.facultyService.updateFacultyProfile(key, user.id, { phone: body?.phone });
+    return { success: true, message: 'Personal profile updated.', data };
+  }
 
   @Get('dashboard')
   @UseGuards(JwtAuthGuard)
@@ -32,8 +66,8 @@ export class FacultyController {
       throw new ForbiddenException(`Role ${user.role} is not authorized for Faculty Portal operations.`);
     }
 
-    const facultyName = user.name || user.identifier || 'Dr. S. Mohanty';
-    const data = await this.facultyService.getDashboard(facultyName);
+    const facultyKey = this.resolveFacultyKey(user);
+    const data = await this.facultyService.getDashboard(facultyKey);
     return { success: true, data };
   }
 
@@ -48,8 +82,8 @@ export class FacultyController {
       throw new ForbiddenException(`Access denied.`);
     }
 
-    const facultyName = user.name || user.identifier || 'Dr. S. Mohanty';
-    const data = await this.facultyService.getAssignments(facultyName);
+    const facultyKey = this.resolveFacultyKey(user);
+    const data = await this.facultyService.getAssignments(facultyKey);
     return { success: true, count: data.length, data };
   }
 
@@ -73,8 +107,8 @@ export class FacultyController {
       throw new ForbiddenException(`Access denied.`);
     }
 
-    const facultyName = user.name || user.identifier || 'Dr. S. Mohanty';
-    const data = await this.facultyService.getScopedStudents(facultyName, {
+    const facultyKey = this.resolveFacultyKey(user);
+    const data = await this.facultyService.getScopedStudents(facultyKey, {
       academicYear,
       semester,
       section,
@@ -97,8 +131,8 @@ export class FacultyController {
       throw new ForbiddenException(`Access denied.`);
     }
 
-    const facultyName = user.name || user.identifier || 'Dr. S. Mohanty';
-    const assignments = await this.facultyService.getAssignments(facultyName);
+    const facultyKey = this.resolveFacultyKey(user);
+    const assignments = await this.facultyService.getAssignments(facultyKey);
 
     const academicYears = Array.from(new Set(assignments.map((a) => a.academicYear)));
     const semesters = Array.from(new Set(assignments.map((a) => a.semester)));

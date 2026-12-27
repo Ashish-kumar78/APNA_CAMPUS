@@ -1,9 +1,13 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { Public } from './auth/public.decorator';
+import { PrismaService } from './prisma/prisma.service';
 
 @ApiTags('System')
+@Public()
 @Controller()
 export class AppController {
+  constructor(private readonly prisma: PrismaService) {}
   @Get()
   @ApiOperation({ summary: 'Root API Status' })
   @ApiResponse({ status: 200, description: 'API is operational' })
@@ -55,6 +59,34 @@ export class AppController {
       message: 'Apna Campus (CollegeFlow) NestJS API is healthy.',
       timestamp: new Date().toISOString(),
     };
+  }
+
+  @Get('health/db')
+  @ApiOperation({ summary: 'Database Readiness Check' })
+  @ApiResponse({ status: 200, description: 'Database is reachable' })
+  @ApiResponse({ status: 503, description: 'Database is unreachable' })
+  async dbHealth() {
+    const readiness = await this.prisma.checkReadiness();
+    if (!readiness.ready) {
+      throw new ServiceUnavailableException({
+        status: 'error',
+        database: 'unavailable',
+        latencyMs: readiness.latencyMs,
+        timestamp: new Date().toISOString(),
+      });
+    }
+    return {
+      status: 'ok',
+      database: 'ready',
+      latencyMs: readiness.latencyMs,
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  @Get('api/health/db')
+  @ApiOperation({ summary: 'API Database Readiness Check' })
+  async apiDbHealth() {
+    return this.dbHealth();
   }
 }
 

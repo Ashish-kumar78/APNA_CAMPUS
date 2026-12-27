@@ -1324,7 +1324,27 @@ class CanteenStore {
 
   async syncFromBackend() {
     try {
-      // 1. Sync Menu & Special Dishes from database
+      if (typeof localStorage === 'undefined') return;
+      const token = localStorage.getItem('collegeflow_token');
+      if (!token) return;
+      let userRole = '';
+      try {
+        const storedUser = JSON.parse(localStorage.getItem('collegeflow_user') || 'null');
+        userRole = String(storedUser?.role || '').toUpperCase().replace(/\s+/g, '_');
+      } catch {}
+      const canAccessCanteenAdmin = [
+        'CANTEEN',
+        'MESS_MANAGER',
+        'HOSTEL',
+        'WARDEN',
+        'ADMIN',
+        'SUPER_ADMIN',
+        'ACCOUNTS',
+      ].includes(userRole);
+
+      if (!canAccessCanteenAdmin) return;
+
+      // 1. Sync Menu & Special Dishes from database (authorized canteen/hostel/admin roles only)
       const menuRes = await api.getCanteenMenu();
       if (menuRes && Array.isArray(menuRes) && menuRes.length > 0) {
         this.specialDishes = menuRes.map(m => ({
@@ -1342,7 +1362,7 @@ class CanteenStore {
         this._save('special_dishes', this.specialDishes);
       }
 
-      // 2. Sync Canteen Orders from database
+      // 2. Sync Canteen Orders from database (authorized canteen/hostel/admin roles only)
       const ordersRes = await api.getCanteenOrders();
       if (ordersRes && Array.isArray(ordersRes) && ordersRes.length > 0) {
         const mappedOrders = ordersRes.map(o => ({

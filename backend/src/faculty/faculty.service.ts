@@ -20,292 +20,145 @@ export class FacultyService {
    * Official teaching assignments for the faculty member
    * Supports multi-semester, multi-section, and multi-subject teaching responsibilities
    */
-  async getAssignments(facultyNameOrId: string = 'Dr. S. Mohanty') {
-    try {
-      const dbAssignments = await this.prisma.facultyAssignment.findMany({
-        where: {
-          faculty: {
-            OR: [
-              { name: { contains: facultyNameOrId, mode: 'insensitive' } },
-              { employeeId: facultyNameOrId },
-              { email: { contains: facultyNameOrId, mode: 'insensitive' } },
-            ],
-          },
+  async getFacultyProfile(facultyKey: string, userId?: string) {
+    const faculty = await this.prisma.faculty.findFirst({
+      where: {
+        OR: [
+          ...(userId ? [{ userId }] : []),
+          { employeeId: facultyKey },
+          { email: { equals: facultyKey, mode: 'insensitive' } },
+          { name: { contains: facultyKey, mode: 'insensitive' } },
+        ],
+      },
+      include: {
+        user: { select: { id: true, identifier: true, role: true, isActive: true, isActivated: true, department: true } },
+        courseAssignments: {
+          include: { courseOffering: { include: { programme: true } } },
+          orderBy: { createdAt: 'desc' },
         },
-        include: {
-          courseOffering: {
-            include: {
-              programme: true,
-            },
-          },
-          faculty: true,
-        },
-      });
+      },
+    });
 
-      if (dbAssignments && dbAssignments.length > 0) {
-        return dbAssignments.map((a, idx) => ({
-          id: a.id,
-          facultyId: a.faculty.employeeId || 'FAC-042',
-          facultyName: a.faculty.name,
-          academicYear: a.academicYear,
-          academicSession: a.academicYear,
-          assignedAcademicSession: a.academicYear,
-          subjectCode: a.courseOffering.subjectCode,
-          subjectName: a.courseOffering.subjectName,
-          assignedSubject: `${a.courseOffering.subjectCode} - ${a.courseOffering.subjectName}`,
-          program: a.courseOffering.programme?.name || 'B.Tech',
-          assignedCourse: a.courseOffering.programme?.name || 'B.Tech',
-          deptCode: a.courseOffering.department || 'CSE',
-          branch: a.courseOffering.department || 'CSE',
-          assignedBranch: a.courseOffering.department || 'CSE',
-          department: 'Computer Science & Engineering',
-          semester: a.courseOffering.semester,
-          assignedSemester: a.courseOffering.semester,
-          section: a.section,
-          assignedSection: a.section,
-          type: a.courseOffering.type,
-          credits: a.courseOffering.credits,
-          room: `Block B - ${301 + (idx % 8)}`,
-          labRoom: a.courseOffering.type.includes('Lab') ? 'Computing Lab 3' : null,
-          sectionEnrollment: 32,
-          totalEnrolledStudents: 32,
-          courseTotalEnrollment: 64,
-          todayScheduledClasses:
-            idx % 2 === 0 ? '10:00 AM – 11:00 AM (Room B-302)' : '02:00 PM – 04:00 PM (Computing Lab 3)',
-          attendanceCompletion: 88,
-          marksCompletion: 84,
-          approvalStatus: 'In Progress · Draft',
-          componentsCount: 13,
-          upcomingDeadline: '15 Oct 2026 (Modular 2)',
-          lastUpdated: 'Today, 10:30 AM',
-        }));
-      }
-    } catch {
-      // Database offline/unreachable: use deterministic canonical assignment schedule
+    if (!faculty) {
+      throw new NotFoundException('Faculty profile not found for authenticated account.');
     }
 
-    // Comprehensive teaching assignments spanning multiple semesters, sections & subjects
-    const fallbackAssignments = [
-      {
-        id: 'fa-1',
-        facultyId: 'FAC-042',
-        facultyName: 'Dr. S. Mohanty',
-        academicYear: '2026-27',
-        subjectCode: 'CS501',
-        subjectName: 'Data Structures & Algorithms',
-        program: 'B.Tech',
-        deptCode: 'CSE',
-        department: 'Computer Science & Engineering',
-        semester: 'Semester 5',
-        section: 'Section A',
-        type: 'Theory + Lab',
-        credits: 4,
-        room: 'Block B - 302',
-        labRoom: 'Computing Lab 3',
-        sectionEnrollment: 32,
-        courseTotalEnrollment: 62,
-        attendanceCompletion: 88,
-        marksCompletion: 84,
-        approvalStatus: 'In Progress · Draft',
-        componentsCount: 13,
-        upcomingDeadline: '15 Oct 2026 (Modular 2)',
-        lastUpdated: 'Today, 10:30 AM',
-      },
-      {
-        id: 'fa-1b',
-        facultyId: 'FAC-042',
-        facultyName: 'Dr. S. Mohanty',
-        academicYear: '2026-27',
-        subjectCode: 'CS501',
-        subjectName: 'Data Structures & Algorithms',
-        program: 'B.Tech',
-        deptCode: 'CSE',
-        department: 'Computer Science & Engineering',
-        semester: 'Semester 5',
-        section: 'Section B',
-        type: 'Theory + Lab',
-        credits: 4,
-        room: 'Block B - 303',
-        labRoom: 'Computing Lab 3',
-        sectionEnrollment: 30,
-        courseTotalEnrollment: 62,
-        attendanceCompletion: 85,
-        marksCompletion: 78,
-        approvalStatus: 'In Progress · Draft',
-        componentsCount: 13,
-        upcomingDeadline: '16 Oct 2026 (Modular 2)',
-        lastUpdated: 'Yesterday, 04:15 PM',
-      },
-      {
-        id: 'fa-2',
-        facultyId: 'FAC-042',
-        facultyName: 'Dr. S. Mohanty',
-        academicYear: '2026-27',
-        subjectCode: 'CS502',
-        subjectName: 'Operating Systems',
-        program: 'B.Tech',
-        deptCode: 'CSE',
-        department: 'Computer Science & Engineering',
-        semester: 'Semester 5',
-        section: 'Section A',
-        type: 'Theory',
-        credits: 4,
-        room: 'Block B - 304',
-        labRoom: null,
-        sectionEnrollment: 32,
-        courseTotalEnrollment: 32,
-        attendanceCompletion: 92,
-        marksCompletion: 100,
-        approvalStatus: 'Submitted · Awaiting HOD',
-        componentsCount: 13,
-        upcomingDeadline: '20 Oct 2026 (Assignment 2)',
-        lastUpdated: 'Yesterday, 06:10 PM',
-      },
-      {
-        id: 'fa-3',
-        facultyId: 'FAC-042',
-        facultyName: 'Dr. S. Mohanty',
-        academicYear: '2026-27',
-        subjectCode: 'CS301',
-        subjectName: 'Object Oriented Programming with Java',
-        program: 'B.Tech',
-        deptCode: 'CSE',
-        department: 'Computer Science & Engineering',
-        semester: 'Semester 3',
-        section: 'Section A',
-        type: 'Theory + Lab',
-        credits: 4,
-        room: 'Block B - 201',
-        labRoom: 'Computing Lab 1',
-        sectionEnrollment: 34,
-        courseTotalEnrollment: 66,
-        attendanceCompletion: 90,
-        marksCompletion: 80,
-        approvalStatus: 'In Progress · Draft',
-        componentsCount: 13,
-        upcomingDeadline: '18 Oct 2026 (Quiz 3)',
-        lastUpdated: '08 Oct 2026, 02:20 PM',
-      },
-      {
-        id: 'fa-3b',
-        facultyId: 'FAC-042',
-        facultyName: 'Dr. S. Mohanty',
-        academicYear: '2026-27',
-        subjectCode: 'CS301',
-        subjectName: 'Object Oriented Programming with Java',
-        program: 'B.Tech',
-        deptCode: 'CSE',
-        department: 'Computer Science & Engineering',
-        semester: 'Semester 3',
-        section: 'Section B',
-        type: 'Theory + Lab',
-        credits: 4,
-        room: 'Block B - 202',
-        labRoom: 'Computing Lab 1',
-        sectionEnrollment: 32,
-        courseTotalEnrollment: 66,
-        attendanceCompletion: 87,
-        marksCompletion: 75,
-        approvalStatus: 'In Progress · Draft',
-        componentsCount: 13,
-        upcomingDeadline: '19 Oct 2026 (Quiz 3)',
-        lastUpdated: '07 Oct 2026, 11:45 AM',
-      },
-      {
-        id: 'fa-4',
-        facultyId: 'FAC-042',
-        facultyName: 'Dr. S. Mohanty',
-        academicYear: '2026-27',
-        subjectCode: 'CS101',
-        subjectName: 'Problem Solving & C Programming',
-        program: 'B.Tech',
-        deptCode: 'CSE',
-        department: 'Computer Science & Engineering',
-        semester: 'Semester 1',
-        section: 'Section A',
-        type: 'Theory + Lab',
-        credits: 4,
-        room: 'Block B - 101',
-        labRoom: 'Computing Lab 2',
-        sectionEnrollment: 36,
-        courseTotalEnrollment: 36,
-        attendanceCompletion: 94,
-        marksCompletion: 90,
-        approvalStatus: 'In Progress · Draft',
-        componentsCount: 13,
-        upcomingDeadline: '24 Oct 2026 (Assignment 1)',
-        lastUpdated: '09 Oct 2026, 09:30 AM',
-      },
-      {
-        id: 'fa-5',
-        facultyId: 'FAC-042',
-        facultyName: 'Dr. S. Mohanty',
-        academicYear: '2025-26',
-        subjectCode: 'CS402',
-        subjectName: 'Design & Analysis of Algorithms',
-        program: 'B.Tech',
-        deptCode: 'CSE',
-        department: 'Computer Science & Engineering',
-        semester: 'Semester 4',
-        section: 'Section A',
-        type: 'Theory + Lab',
-        credits: 4,
-        room: 'Block B - 205',
-        labRoom: 'Computing Lab 2',
-        sectionEnrollment: 30,
-        courseTotalEnrollment: 30,
-        attendanceCompletion: 100,
-        marksCompletion: 100,
-        approvalStatus: 'Approved & Archived',
-        componentsCount: 13,
-        upcomingDeadline: 'Archived',
-        lastUpdated: '15 May 2026',
-      },
-      {
-        id: 'fa-6',
-        facultyId: 'FAC-042',
-        facultyName: 'Dr. S. Mohanty',
-        academicYear: '2025-26',
-        subjectCode: 'CS601',
-        subjectName: 'Compiler Design & Automata',
-        program: 'B.Tech',
-        deptCode: 'CSE',
-        department: 'Computer Science & Engineering',
-        semester: 'Semester 6',
-        section: 'Section A',
-        type: 'Theory',
-        credits: 4,
-        room: 'Block B - 305',
-        labRoom: null,
-        sectionEnrollment: 28,
-        courseTotalEnrollment: 28,
-        attendanceCompletion: 100,
-        marksCompletion: 100,
-        approvalStatus: 'Approved & Archived',
-        componentsCount: 13,
-        upcomingDeadline: 'Archived',
-        lastUpdated: '18 May 2026',
-      },
-    ];
+    const assignments = faculty.courseAssignments.map((a) => ({
+      id: a.id,
+      subjectCode: a.courseOffering.subjectCode,
+      subjectName: a.courseOffering.subjectName,
+      department: a.courseOffering.department,
+      semester: a.courseOffering.semester,
+      section: a.section,
+      academicYear: a.academicYear,
+      programme: a.courseOffering.programme?.name || null,
+      credits: a.courseOffering.credits,
+      type: a.courseOffering.type,
+      role: a.role,
+      allocatedHours: a.allocatedHours,
+    }));
 
-    return fallbackAssignments.map((a, idx) => ({
-      ...a,
+    const totalHours = assignments.reduce((sum, a) => sum + (Number(a.allocatedHours) || 0), 0);
+    const theoryHours = assignments
+      .filter((a) => !String(a.type || '').toLowerCase().includes('lab'))
+      .reduce((sum, a) => sum + (Number(a.allocatedHours) || 0), 0);
+    const practicalHours = totalHours - theoryHours;
+
+    return {
+      id: faculty.id,
+      employeeId: faculty.employeeId,
+      name: faculty.name,
+      email: faculty.email,
+      phone: faculty.phone || '',
+      department: faculty.department,
+      designation: faculty.designation,
+      status: faculty.status,
+      accountActivated: faculty.user?.isActivated ?? false,
+      joinedAt: faculty.createdAt.toISOString(),
+      hasAssignments: assignments.length > 0,
+      assignments,
+      workload: {
+        assignedSubjectCount: new Set(assignments.map((a) => a.subjectCode)).size,
+        assignedSectionCount: new Set(assignments.map((a) => `${a.semester}-${a.section}`)).size,
+        theoryHoursPerWeek: theoryHours,
+        practicalHoursPerWeek: practicalHours,
+        totalTeachingHours: totalHours,
+        maxConfigurableHours: Number(process.env.MAX_FACULTY_WEEKLY_HOURS) || null,
+        workloadIncomplete: assignments.length === 0,
+      },
+    };
+  }
+
+  async updateFacultyProfile(facultyKey: string, userId: string | undefined, body: { phone?: string }) {
+    const faculty = await this.prisma.faculty.findFirst({
+      where: {
+        OR: [
+          ...(userId ? [{ userId }] : []),
+          { employeeId: facultyKey },
+          { email: { equals: facultyKey, mode: 'insensitive' } },
+        ],
+      },
+    });
+    if (!faculty) throw new NotFoundException('Faculty profile not found.');
+    const safePhone = body.phone !== undefined ? String(body.phone).trim() : faculty.phone;
+    const updated = await this.prisma.faculty.update({
+      where: { id: faculty.id },
+      data: { phone: safePhone },
+    });
+    if (faculty.userId) {
+      await this.prisma.user.update({ where: { id: faculty.userId }, data: { phone: safePhone } });
+    }
+    return { employeeId: updated.employeeId, name: updated.name, phone: updated.phone || '' };
+  }
+
+  async getAssignments(facultyNameOrId: string) {
+    if (!facultyNameOrId || !facultyNameOrId.trim()) return [];
+    const dbAssignments = await this.prisma.facultyAssignment.findMany({
+      where: {
+        faculty: {
+          OR: [
+            { employeeId: facultyNameOrId },
+            { email: { equals: facultyNameOrId, mode: 'insensitive' } },
+            { name: { contains: facultyNameOrId, mode: 'insensitive' } },
+          ],
+        },
+      },
+      include: {
+        courseOffering: { include: { programme: true } },
+        faculty: true,
+      },
+    });
+
+    if (!dbAssignments || dbAssignments.length === 0) {
+      return [];
+    }
+
+    return dbAssignments.map((a) => ({
+      id: a.id,
+      facultyId: a.faculty.employeeId,
+      facultyName: a.faculty.name,
+      academicYear: a.academicYear,
       academicSession: a.academicYear,
       assignedAcademicSession: a.academicYear,
-      assignedCourse: a.program,
-      assignedBranch: a.deptCode,
-      assignedSemester: a.semester,
+      subjectCode: a.courseOffering.subjectCode,
+      subjectName: a.courseOffering.subjectName,
+      assignedSubject: `${a.courseOffering.subjectCode} - ${a.courseOffering.subjectName}`,
+      program: a.courseOffering.programme?.name || null,
+      assignedCourse: a.courseOffering.programme?.name || null,
+      deptCode: a.courseOffering.department,
+      branch: a.courseOffering.department,
+      assignedBranch: a.courseOffering.department,
+      department: a.faculty.department,
+      semester: a.courseOffering.semester,
+      assignedSemester: a.courseOffering.semester,
+      section: a.section,
       assignedSection: a.section,
-      assignedSubject: `${a.subjectCode} - ${a.subjectName}`,
-      totalEnrolledStudents: a.sectionEnrollment,
-      todayScheduledClasses:
-        idx === 0
-          ? '10:00 AM – 11:00 AM (Room B-302)'
-          : idx === 1
-          ? '11:15 AM – 12:15 PM (Room B-303)'
-          : idx === 2
-          ? '02:00 PM – 03:00 PM (Room B-304)'
-          : 'No classes scheduled today',
+      type: a.courseOffering.type,
+      credits: a.courseOffering.credits,
+      allocatedHours: a.allocatedHours,
+      role: a.role,
+      sectionEnrollment: 0,
+      totalEnrolledStudents: 0,
     }));
   }
 

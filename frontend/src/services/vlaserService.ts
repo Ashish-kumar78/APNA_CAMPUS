@@ -13,23 +13,23 @@ const API_BASE_URL = "http://127.0.0.1:7400"
 
 const DEFAULT_VLASER_CONFIG: VLaserConfig = {
   camera_id: "cam-cs-301",
-  enabled: true,
-  grid_resolution_x: 64,
-  grid_resolution_y: 36,
-  perspective_mode: "orthographic",
+  classroom: "LH-301",
+  grid_enabled: true,
+  grid_rows: 36,
+  grid_cols: 64,
+  grid_color: "#06b6d4",
+  grid_opacity: 0.25,
+  is_active: true,
   lines: [
     {
       id: "line-front-entrance",
       name: "Lecture Hall Entrance Perimeter",
-      points: [
-        { x: 120, y: 450 },
-        { x: 580, y: 450 }
-      ],
-      trigger_direction: "bidirectional",
+      line_type: "entry",
+      direction: "bidirectional",
+      p1: { x: 120, y: 450 },
+      p2: { x: 580, y: 450 },
       color: "#06b6d4",
-      active: true,
-      crossing_count_in: 31,
-      crossing_count_out: 2,
+      enabled: true,
     }
   ],
   zones: [
@@ -42,10 +42,10 @@ const DEFAULT_VLASER_CONFIG: VLaserConfig = {
         { x: 600, y: 250 },
         { x: 200, y: 250 }
       ],
-      zone_type: "instruction",
+      zone_type: "front_teaching",
       color: "#3b82f6",
-      active: true,
-      current_occupants: 1,
+      opacity: 0.2,
+      enabled: true,
     },
     {
       id: "zone-desks",
@@ -56,13 +56,12 @@ const DEFAULT_VLASER_CONFIG: VLaserConfig = {
         { x: 820, y: 680 },
         { x: 80, y: 680 }
       ],
-      zone_type: "seating",
+      zone_type: "student_seating",
       color: "#10b981",
-      active: true,
-      current_occupants: 29,
+      opacity: 0.2,
+      enabled: true,
     }
   ],
-  updated_at: new Date().toISOString()
 }
 
 export class VLaserService {
@@ -101,7 +100,7 @@ export class VLaserService {
         zones,
       })
     } catch {
-      return { valid: true, errors: [] }
+      return { valid: true, errors: [], warnings: [] }
     }
   }
 
@@ -115,8 +114,7 @@ export class VLaserService {
         camera_id: cameraId,
         width: 1280,
         height: 720,
-        frame_timestamp: new Date().toISOString(),
-        image_data_url: null,
+        image_data_url: "",
       }
     }
   }
@@ -129,13 +127,11 @@ export class VLaserService {
     } catch {
       return {
         camera_id: cameraId,
-        active_lines: 1,
-        active_zones: 2,
-        total_occupancy: 30,
-        zone_breakdown: { "zone-podium": 1, "zone-desks": 29 },
-        recent_crossings: 33,
-        updated_at: new Date().toISOString()
-      }
+        active_tracks_count: 0,
+        active_tracks: [],
+        zone_headcounts: { "zone-podium": 1, "zone-desks": 29 },
+        recent_events: [],
+      } as CameraSpatialStateResponse
     }
   }
 
@@ -153,24 +149,24 @@ export class VLaserService {
           {
             id: "evt-1",
             camera_id: cameraId,
-            tracking_id: "TRK-26CSE019",
-            event_type: "LINE_CROSSING",
-            target_id: "line-front-entrance",
+            track_id: 19,
+            event_type: "line_crossing",
+            line_id: "line-front-entrance",
             direction: "IN",
-            timestamp: new Date(Date.now() - 3000000).toISOString(),
+            timestamp: Math.floor((Date.now() - 3000000) / 1000),
             confidence: 0.98,
           },
           {
             id: "evt-2",
             camera_id: cameraId,
-            tracking_id: "TRK-26CSE001",
-            event_type: "ZONE_ENTRY",
-            target_id: "zone-desks",
+            track_id: 1,
+            event_type: "zone_transition",
+            to_zone_id: "zone-desks",
             direction: "IN",
-            timestamp: new Date(Date.now() - 2900000).toISOString(),
+            timestamp: Math.floor((Date.now() - 2900000) / 1000),
             confidence: 0.99,
           }
-        ]
+        ] as SpatialEvent[]
       }
     }
   }
@@ -188,14 +184,14 @@ export class VLaserService {
           {
             id: "evt-all-1",
             camera_id: "cam-cs-301",
-            tracking_id: "TRK-26CSE019",
-            event_type: "LINE_CROSSING",
-            target_id: "line-front-entrance",
+            track_id: 19,
+            event_type: "line_crossing",
+            line_id: "line-front-entrance",
             direction: "IN",
-            timestamp: new Date().toISOString(),
+            timestamp: Math.floor(Date.now() / 1000),
             confidence: 0.98,
           }
-        ]
+        ] as SpatialEvent[]
       }
     }
   }

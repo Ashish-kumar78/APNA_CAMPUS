@@ -69,7 +69,7 @@ describe('STEP 1: Role Authentication, RBAC Permissions & Gate Pass Workflow Ver
   });
 
   // 5. Frontend Role Configuration in App.jsx
-  it('5. Frontend App.jsx configures SECURITY in roleCopy, demoCategories, and accounts', () => {
+  it('5. Frontend App.jsx configures SECURITY routing without hardcoded credentials', () => {
     const appPath = path.join(frontendDir, 'App.jsx');
     const appCode = fs.readFileSync(appPath, 'utf8');
 
@@ -80,9 +80,10 @@ describe('STEP 1: Role Authentication, RBAC Permissions & Gate Pass Workflow Ver
     // Portal rendering routing
     expect(appCode).toContain("account.role === 'security'");
     expect(appCode).toContain('<SecurityPortal account={account}');
-    // Seed security guard identities
-    expect(appCode).toContain("'SEC-101'");
-    expect(appCode).toContain("'Dillip Kumar Pradhan'");
+    // Hardcoded demo identities/credentials must NOT exist in App.jsx after Phase 0.1
+    expect(appCode).not.toContain("'SEC-101'");
+    expect(appCode).not.toContain("'Dillip Kumar Pradhan'");
+    expect(appCode).not.toContain('demo-resilient-token');
   });
 
   // 6. Standardized Menu Config Resolver for Security

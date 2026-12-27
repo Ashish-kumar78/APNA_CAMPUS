@@ -14,6 +14,7 @@ import {
   ChevronRight,
   CircleHelp,
   ClipboardList,
+  ClipboardCheck,
   CreditCard,
   ExternalLink,
   Home,
@@ -61,6 +62,7 @@ import OnlineExamPage from './pages/OnlineExamPage.jsx'
 import PlacementPage from './pages/PlacementPage.jsx'
 import TimetablePage from './pages/TimetablePage.jsx'
 import AttendancePage from './pages/AttendancePage.jsx'
+import StudentAttendanceWorkbench from './components/AttendanceModules/StudentAttendanceWorkbench.jsx'
 import MarksPage from './pages/MarksPage.jsx'
 import FeesPage from './pages/FeesPage.jsx'
 import NoticesPage from './pages/NoticesPage.jsx'
@@ -138,6 +140,7 @@ const studentNavSections = [
     title: 'ACADEMICS',
     items: [
       { label: 'Academics', icon: BookOpen, page: 'academics' },
+      { id: 'attendance', label: 'Attendance', icon: ClipboardCheck, page: 'attendance' },
       { label: 'Timetable', icon: Calendar, page: 'timetable' },
       { label: 'Online Examination', icon: ClipboardList, page: 'online-exam' },
     ]
@@ -466,6 +469,9 @@ function StudentPortal({ account, onLogout }) {
       if (hash === 'marks' || hash === 'college-marks') {
         return { page: 'profile', link: 'View Profile', tab: '', quickView: 'College Marks' };
       }
+      if (hash === 'attendance') {
+        return { page: 'attendance', link: 'Attendance', tab: '', quickView: '' };
+      }
       if (profilePageTabMap[hash]) {
         return { page: 'profile', link: 'View Profile', tab: profilePageTabMap[hash], quickView: '' };
       }
@@ -557,6 +563,13 @@ function StudentPortal({ account, onLogout }) {
         setActiveLink('View Profile');
         setProfileTab('');
         setProfileQuickView('College Marks');
+        return;
+      }
+      if (hash === 'attendance') {
+        setActivePage('attendance');
+        setActiveLink('Attendance');
+        setProfileTab('');
+        setProfileQuickView('');
         return;
       }
       if (profilePageTabMap[hash]) {
@@ -1031,7 +1044,11 @@ function StudentPortal({ account, onLogout }) {
               {activePage === 'cleanliness-complaints' && <StudentHostelPage defaultTab="cleanliness" account={studentAccount || account} />}
               {activePage === 'fees' && <FeesPage account={studentAccount || account} />}
               {activePage === 'canteen' && <CanteenPage account={studentAccount || account} />}
-              {activePage === 'attendance' && <AttendancePage account={studentAccount || account} />}
+              {activePage === 'attendance' && (
+  <div style={{ padding: '0.5rem 0' }}>
+    <StudentAttendanceWorkbench />
+  </div>
+)}
               {activePage === 'academics' && <AcademicsPage account={studentAccount} />}
               {activePage === 'timetable' && (
                 <TimetablePage

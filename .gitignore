@@ -57,3 +57,25 @@ venv/
 # Local Data & Runtime Stores
 backend/backend/
 **/data/*.json
+
+# Private local development guides (never commit)
+*.local.md
+
+# Database backups & checksums (never commit)
+backups/
+**/backups/
+*.dump
+*.dump.enc
+*.sql.gz.enc
+*.sha256
+
+# Private local uploads & dev activation mailbox (never commit)
+private_uploads/
+**/private_uploads/
+.dev-mailbox/
+**/.dev-mailbox/
+
+# Generated isolated Prisma clients & temporary debug captures
+backend/.prisma-isolated-gen/
+project-audit/screenshots/debug_*.png
+project-audit/screenshots/fail_*.png

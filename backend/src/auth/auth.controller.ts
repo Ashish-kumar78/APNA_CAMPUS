@@ -1,4 +1,16 @@
-import { Controller, Post, Body, Get, Patch, Req, Query, UseGuards, HttpCode, HttpStatus, BadRequestException } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  Patch,
+  Query,
+  UseGuards,
+  HttpCode,
+  HttpStatus,
+  BadRequestException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
@@ -7,12 +19,14 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser } from './current-user.decorator';
+import { Public } from './public.decorator';
 
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate user and receive JWT access token' })
@@ -27,13 +41,28 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get current authenticated user profile' })
   @ApiResponse({ status: 200, description: 'Current user profile returned' })
-  
+  @ApiResponse({ status: 401, description: 'Authentication required' })
+  async getProfile(@CurrentUser() user: any) {
+    if (!user || !user.id) {
+      throw new UnauthorizedException('Authentication required.');
+    }
+    return {
+      success: true,
+      user: this.authService.formatAuthenticatedUser(user),
+    };
+  }
+
   @Get('preferences')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get theme and language preferences for the authenticated user' })
-  async getPreferences(@CurrentUser() user: any, @Req() req: any) {
-    const userId = req?.headers?.['x-user-id'] || user?.id || user?.identifier || user?.email || user?.role || 'default_user';
+  @ApiResponse({ status: 200, description: 'User preferences returned' })
+  @ApiResponse({ status: 401, description: 'Authentication required' })
+  async getPreferences(@CurrentUser() user: any) {
+    if (!user || !user.id) {
+      throw new UnauthorizedException('Authentication required.');
+    }
+    const userId = String(user.id);
     const preferences = await this.authService.getUserPreferences(userId);
     return {
       success: true,
@@ -46,13 +75,17 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update theme and language preferences for the authenticated user' })
+  @ApiResponse({ status: 200, description: 'User preferences updated' })
+  @ApiResponse({ status: 401, description: 'Authentication required' })
   async updatePreferences(
     @CurrentUser() user: any,
-    @Req() req: any,
     @Body() body: { theme?: string; language?: string },
   ) {
-    const userId = req?.headers?.['x-user-id'] || user?.id || user?.identifier || user?.email || user?.role || 'default_user';
-    const preferences = await this.authService.updateUserPreferences(userId, body);
+    if (!user || !user.id) {
+      throw new UnauthorizedException('Authentication required.');
+    }
+    const userId = String(user.id);
+    const preferences = await this.authService.updateUserPreferences(userId, body || {});
     return {
       success: true,
       userId,
@@ -60,16 +93,10 @@ export class AuthController {
     };
   }
 
-  async getProfile(@CurrentUser() user: any) {
-    return {
-      success: true,
-      user,
-    };
-  }
-
+  @Public()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Invalidate current session' })
+  @ApiOperation({ summary: 'End current client session' })
   async logout() {
     return {
       success: true,
@@ -77,6 +104,7 @@ export class AuthController {
     };
   }
 
+  @Public()
   @Get('verify-activation-token')
   @ApiOperation({ summary: 'Validate a student account activation token' })
   @ApiQuery({ name: 'token', required: true, description: 'Student account activation token' })
@@ -86,6 +114,7 @@ export class AuthController {
     return this.authService.checkActivationToken(token);
   }
 
+  @Public()
   @Post('activate-account')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Activate student account and set password using activation token' })
@@ -98,6 +127,7 @@ export class AuthController {
     return this.authService.activateAccount(body.token, body.newPassword);
   }
 
+  @Public()
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request password reset token' })
@@ -110,6 +140,7 @@ export class AuthController {
     return this.authService.forgotPassword(body.identifier);
   }
 
+  @Public()
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset password with security token' })

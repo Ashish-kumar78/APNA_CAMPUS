@@ -1166,6 +1166,14 @@ export class CctvService {
       }
     }
   }
+
+  async reconcileUnknowns() {
+    try {
+      return await this.client.post<{ matched_count: number }>("/cctv/unknowns/reconcile", {})
+    } catch {
+      return { matched_count: 0 }
+    }
+  }
 }
 
 export const cctvService = new CctvService()

@@ -1,7 +1,10 @@
 import { Controller, Get, Post, Put, Body, Param, Query, UseGuards, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
 import { MarksService } from './marks.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { Permissions } from '../auth/permissions.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { normalizeRole } from '../rbac/rbac';
 
@@ -31,7 +34,9 @@ export class MarksController {
       return { success: true, count: 0, data: [] };
     }
 
-    const data = await this.marksService.getStudentMarks(targetRoll);
+    const data = await this.marksService.getStudentMarks(targetRoll, {
+      approvedOnly: role === 'student',
+    });
     return { success: true, count: data.length, data };
   }
 
@@ -59,6 +64,8 @@ export class MarksController {
 
   @Put('cell')
   @UseGuards(JwtAuthGuard)
+  @Roles(Role.SUPER_ADMIN, Role.HOD, Role.FACULTY, Role.EXAM_CELL)
+  @Permissions('marks.update')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update assessment mark (Faculty/HOD/Exam Cell only)' })
   async updateCell(
@@ -116,6 +123,8 @@ export class MarksController {
 
   @Post('hod/approve')
   @UseGuards(JwtAuthGuard)
+  @Roles(Role.HOD, Role.EXAM_CELL, Role.PRINCIPAL, Role.SUPER_ADMIN)
+  @Permissions('marks.approve')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'HOD/Exam Cell approves assessment marks' })
   async approve(@CurrentUser() user: any, @Body() body: { id: string }) {
@@ -123,12 +132,18 @@ export class MarksController {
     if (role !== 'hod' && role !== 'exam_cell' && role !== 'principal' && role !== 'super_admin') {
       throw new ForbiddenException('Access denied. Only HOD, Exam Cell, or Principal can approve marks moderation.');
     }
-    const approved = await this.marksService.approveQueueItem(body.id);
+    const approved = await this.marksService.approveQueueItem(body.id, {
+      id: user.id,
+      name: user.name || user.identifier,
+      role: user.role,
+    });
     return { success: true, message: `Marks for ${approved.subject} officially APPROVED and published!`, data: approved };
   }
 
   @Post('hod/reject')
   @UseGuards(JwtAuthGuard)
+  @Roles(Role.HOD, Role.EXAM_CELL, Role.PRINCIPAL, Role.SUPER_ADMIN)
+  @Permissions('marks.reject')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'HOD rejects marks with revision notes' })
   async reject(@CurrentUser() user: any, @Body() body: { id: string; rejectionReason: string }) {

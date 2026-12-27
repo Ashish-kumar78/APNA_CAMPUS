@@ -20,6 +20,7 @@ import { Observable } from 'rxjs';
 import { NotificationsService } from './notifications.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { Public } from '../auth/public.decorator';
 import { hasPermission, normalizeRole } from '../rbac/rbac';
 import { NotificationDispatchInput } from './notification-events';
 import * as jwt from 'jsonwebtoken';
@@ -29,6 +30,7 @@ import * as jwt from 'jsonwebtoken';
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 
+  @Public()
   @Get('metadata')
   @ApiOperation({ summary: 'Get notification categories and priority levels' })
   getMetadata() {
@@ -157,6 +159,7 @@ export class NotificationsController {
   // 2. REAL-TIME SERVER-SENT EVENTS (SSE) STREAM
   // ============================================================================
 
+  @Public()
   @Sse('stream')
   @ApiOperation({ summary: 'Subscribe to real-time notification events stream via SSE' })
   streamNotifications(@Req() req: any, @Query('token') queryToken?: string): Observable<MessageEvent> {

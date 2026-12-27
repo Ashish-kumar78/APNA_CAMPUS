@@ -9,18 +9,29 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
 import { FeesService } from './fees.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { Permissions } from '../auth/permissions.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { AuditLoggerService } from '../common/audit-logger.service';
 import { normalizeRole } from '../rbac/rbac';
 
 @ApiTags('Fees & Accounts')
 @Controller('fees')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
 export class FeesController {
-  constructor(private readonly feesService: FeesService) {}
+  constructor(
+    private readonly feesService: FeesService,
+    private readonly auditLogger: AuditLoggerService,
+  ) {}
 
   // 1. Financial Command Center
   @Get('dashboard-stats')
+  @Roles(Role.ACCOUNTS, Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGEMENT, Role.PRINCIPAL)
+  @Permissions('fees.read')
   @ApiOperation({ summary: 'Get institutional financial dashboard KPIs and metrics' })
   async getDashboardStats(@Query() query?: any) {
     const data = await this.feesService.getFinancialDashboardStats(query);
@@ -29,6 +40,8 @@ export class FeesController {
 
   // 2. Digital Proof Verifications Queue
   @Get('payment-verifications')
+  @Roles(Role.ACCOUNTS, Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGEMENT, Role.PRINCIPAL)
+  @Permissions('fees.read')
   @ApiOperation({ summary: 'Get digital payment proof verification queue' })
   async getPaymentVerifications(
     @Query('status') statusFilter?: string,
@@ -39,39 +52,62 @@ export class FeesController {
   }
 
   @Post('payment-proof')
+  @Roles(Role.STUDENT, Role.ACCOUNTS, Role.ADMIN, Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'Student submits digital fee payment proof with transaction details' })
-  async uploadPaymentProof(@Body() body: any) {
-    const data = await this.feesService.uploadPaymentProof(body);
+  async uploadPaymentProof(@CurrentUser() user: any, @Body() body: any) {
+    const role = normalizeRole(user.role);
+    const payload =
+      role === 'student'
+        ? {
+            ...body,
+            studentId: user.student?.studentId || user.identifier,
+            rollNumber: user.student?.rollNumber || user.identifier,
+            studentName: user.student?.name || user.name,
+          }
+        : body;
+    const data = await this.feesService.uploadPaymentProof(payload);
     return { success: true, message: 'Payment proof submitted for Accounts review.', data };
   }
 
   @Post('payment-verifications/:id/approve')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @Roles(Role.ACCOUNTS, Role.ADMIN, Role.SUPER_ADMIN)
+  @Permissions('fees.verify')
   @ApiOperation({ summary: 'Accounts officer approves payment proof and posts to ledger' })
   async approvePaymentProof(@CurrentUser() user: any, @Param('id') id: string) {
-    const role = normalizeRole(user.role);
-    if (role !== 'accounts' && role !== 'admin' && role !== 'super_admin') {
-      throw new ForbiddenException('Only Accounts or Finance staff can approve payment proofs.');
-    }
     const data = await this.feesService.approvePayment(id, user.name || 'Accounts Officer');
+    await this.auditLogger.log({
+      actorId: user.id,
+      actorName: user.name || user.identifier,
+      actorRole: user.role,
+      module: 'FEES',
+      action: 'FEE_PAYMENT_APPROVED',
+      target: id,
+      details: `Payment proof ${id} approved`,
+      status: 'SUCCESS',
+    });
     return data;
   }
 
   @Post('payment-verifications/:id/reject')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @Roles(Role.ACCOUNTS, Role.ADMIN, Role.SUPER_ADMIN)
+  @Permissions('fees.verify')
   @ApiOperation({ summary: 'Accounts officer rejects payment proof with recorded reason' })
   async rejectPaymentProof(
     @CurrentUser() user: any,
     @Param('id') id: string,
     @Body('rejectionReason') rejectionReason: string,
   ) {
-    const role = normalizeRole(user.role);
-    if (role !== 'accounts' && role !== 'admin' && role !== 'super_admin') {
-      throw new ForbiddenException('Only Accounts or Finance staff can reject payment proofs.');
-    }
     const data = await this.feesService.rejectPayment(id, rejectionReason, user.name || 'Accounts Officer');
+    await this.auditLogger.log({
+      actorId: user.id,
+      actorName: user.name || user.identifier,
+      actorRole: user.role,
+      module: 'FEES',
+      action: 'FEE_PAYMENT_REJECTED',
+      target: id,
+      details: `Payment proof ${id} rejected: ${String(rejectionReason || '').slice(0, 200)}`,
+      status: 'SUCCESS',
+    });
     return data;
   }
 

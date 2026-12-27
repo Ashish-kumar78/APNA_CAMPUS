@@ -3,6 +3,7 @@ import {
   BookOpen,
   Calendar,
   ClipboardList,
+  ClipboardCheck,
   Building2,
   LibraryBig,
   TrendingUp,
@@ -27,6 +28,7 @@ export const getStudentMenuConfig = (context = {}) => [
     title: 'ACADEMICS',
     items: [
       { id: 'academics', page: 'academics', label: 'Academics', icon: BookOpen },
+      { id: 'attendance', page: 'attendance', label: 'Attendance', icon: ClipboardCheck },
       { id: 'timetable', page: 'timetable', label: 'Timetable', icon: Calendar },
       { id: 'online-exam', page: 'online-exam', label: 'Online Examination', icon: ClipboardList },
     ]

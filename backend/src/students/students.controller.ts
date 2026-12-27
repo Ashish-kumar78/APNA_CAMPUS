@@ -1,7 +1,11 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, Res, UseGuards, ForbiddenException } from '@nestjs/common';
+import { Response } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
 import { StudentsService } from './students.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { Permissions } from '../auth/permissions.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { normalizeRole } from '../rbac/rbac';
 
@@ -13,7 +17,7 @@ export class StudentsController {
   @Get()
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get students with strict RBAC scoping and filters' })
+  @ApiOperation({ summary: 'Get students with strict RBAC scoping, filters and pagination' })
   async getAllStudents(
     @CurrentUser() user: any,
     @Query('search') search?: string,
@@ -21,28 +25,69 @@ export class StudentsController {
     @Query('semester') semester?: string,
     @Query('section') section?: string,
     @Query('status') status?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
     const role = normalizeRole(user.role);
 
-    // Rule 1: Student role is strictly forbidden from accessing student rosters
     if (role === 'student') {
       throw new ForbiddenException('Access denied. Students are not authorized to access student rosters.');
     }
 
-    // Roles authorized to view student records
-    const allowedRoles = ['super_admin', 'management', 'principal', 'admin', 'hod', 'faculty', 'exam_cell', 'placement', 'accounts'];
+    const allowedRoles = ['super_admin', 'management', 'principal', 'admin', 'admissions', 'hod', 'faculty', 'exam_cell', 'placement', 'accounts'];
     if (!allowedRoles.includes(role)) {
       throw new ForbiddenException(`Access denied for role ${user.role} to view student records.`);
     }
 
     let scopedDept = department;
-    // Rule 2: HOD and Faculty are strictly scoped to their own department
     if (role === 'hod' || role === 'faculty') {
-      scopedDept = user.department || 'Computer Science & Engineering';
+      if (!user.department) {
+        throw new ForbiddenException('Your account has no assigned department. Contact the administrator.');
+      }
+      if (department && department.trim().toLowerCase() !== user.department.trim().toLowerCase()) {
+        throw new ForbiddenException('Access denied. You may only view students within your assigned department.');
+      }
+      scopedDept = user.department;
     }
 
-    const data = await this.studentsService.getAllStudents({ search, department: scopedDept, semester, section, status });
+    const data = await this.studentsService.getAllStudents({
+      search,
+      department: scopedDept,
+      semester,
+      section,
+      status,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
     return { success: true, count: data.length, data };
+  }
+
+  @Get('stats')
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.PRINCIPAL, Role.MANAGEMENT, Role.ADMISSIONS)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get real-time PostgreSQL student management statistics' })
+  async getStats() {
+    const data = await this.studentsService.getStudentManagementStats();
+    return { success: true, data };
+  }
+
+  @Get('export')
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.PRINCIPAL, Role.ADMISSIONS)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Export authorized student roster as CSV' })
+  async exportStudents(
+    @Query('department') department: string | undefined,
+    @Query('semester') semester: string | undefined,
+    @Query('section') section: string | undefined,
+    @Query('status') status: string | undefined,
+    @Res() res: Response,
+  ) {
+    const csv = await this.studentsService.exportStudentsCsv({ department, semester, section, status });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="students_export.csv"');
+    return res.status(200).send(csv);
   }
 
   @Get('profile')
@@ -94,6 +139,8 @@ export class StudentsController {
 
   @Post()
   @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN)
+  @Permissions('student.create')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create new student (Admin portal only)' })
   async createStudent(@CurrentUser() user: any, @Body() body: any) {
@@ -131,8 +178,47 @@ export class StudentsController {
     return { success: true, message: `Student allocated to ${body.section} successfully!`, data: updated };
   }
 
+  @Get(':id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get single student profile with strict ownership & department scoping' })
+  async getStudentById(@CurrentUser() user: any, @Param('id') id: string) {
+    const role = normalizeRole(user.role);
+    const student = await this.studentsService.getProfile(id);
+
+    if (role === 'student') {
+      const ownIds = [user.id, user.student?.id, user.student?.studentId, user.student?.rollNumber, user.identifier].filter(Boolean);
+      if (!ownIds.includes(student.id) && !ownIds.includes(student.studentId) && !ownIds.includes(student.rollNumber) && !ownIds.includes(student.userId)) {
+        throw new ForbiddenException('Access denied. Students can view only their own profile.');
+      }
+    } else if (role === 'hod' || role === 'faculty') {
+      const userDept = String(user.department || '').trim().toLowerCase();
+      const stuDept = String(student.department || '').trim().toLowerCase();
+      const stuCode = String(student.deptCode || '').trim().toLowerCase();
+      if (!userDept || (userDept !== stuDept && !stuDept.includes(userDept) && userDept !== stuCode)) {
+        throw new ForbiddenException('Access denied. Student is outside your assigned department.');
+      }
+    } else if (!['super_admin', 'admin', 'principal', 'management', 'admissions', 'accounts', 'exam_cell', 'placement'].includes(role)) {
+      throw new ForbiddenException('Access denied to student profile.');
+    }
+
+    return { success: true, data: student };
+  }
+
+  @Post(':id/deactivate')
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Soft-deactivate student account without deleting academic records' })
+  async deactivateStudent(@Param('id') id: string) {
+    const updated = await this.studentsService.deactivateStudent(id);
+    return { success: true, message: `Student ${updated.studentId} deactivated safely.`, data: updated };
+  }
+
   @Delete(':id')
   @UseGuards(JwtAuthGuard)
+  @Roles(Role.SUPER_ADMIN)
+  @Permissions('student.delete')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete student by ID (Super Admin only)' })
   async deleteStudent(@CurrentUser() user: any, @Param('id') id: string) {

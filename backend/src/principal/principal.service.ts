@@ -5,48 +5,73 @@ import { PrismaService } from '../prisma/prisma.service';
 export class PrincipalService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // 1. CAMPUS OVERVIEW
+  // 1. CAMPUS OVERVIEW — LIVE POSTGRESQL AGGREGATES
   async getOverview(academicYear = '2026-27') {
-    const totalStudents = await this.prisma.student.count();
-    const totalFaculty = await this.prisma.user.count({ where: { role: 'FACULTY' } });
-    const totalStaff = await this.prisma.user.count({
-      where: {
-        role: {
-          in: ['STAFF', 'WARDEN', 'CANTEEN', 'TRANSPORT', 'MAINTENANCE', 'ACCOUNTS', 'LIBRARY', 'EXAM_CELL', 'PLACEMENT', 'ADMIN', 'HOD'],
+    const [
+      totalStudents,
+      totalFaculty,
+      activeFaculty,
+      inactiveFaculty,
+      pendingFacultyActivation,
+      totalStaff,
+      pendingApprovalsCount,
+      deptRows,
+      facultyRows,
+      studentRows,
+      unassignedOfferings,
+      programmeCount,
+    ] = await Promise.all([
+      this.prisma.student.count(),
+      this.prisma.faculty.count(),
+      this.prisma.faculty.count({ where: { status: { equals: 'Active', mode: 'insensitive' } } }),
+      this.prisma.faculty.count({ where: { NOT: { status: { equals: 'Active', mode: 'insensitive' } } } }),
+      this.prisma.user.count({ where: { role: 'FACULTY', isActivated: false, isActive: true } }),
+      this.prisma.user.count({
+        where: {
+          role: {
+            in: ['STAFF', 'WARDEN', 'CANTEEN', 'TRANSPORT', 'MAINTENANCE', 'ACCOUNTS', 'LIBRARY', 'EXAM_CELL', 'PLACEMENT', 'ADMIN', 'HOD'],
+          },
         },
-      },
-    });
+      }),
+      this.prisma.workflowRequest.count({
+        where: { status: { in: ['Pending', 'Under Review'] } },
+      }),
+      this.prisma.department.findMany({ orderBy: { code: 'asc' } }),
+      this.prisma.faculty.findMany({ select: { department: true, status: true } }),
+      this.prisma.student.findMany({ select: { department: true } }),
+      this.prisma.courseOffering.count({ where: { facultyAssignments: { none: {} } } }),
+      this.prisma.programme.count(),
+    ]);
 
-    const pendingApprovalsCount = await this.prisma.workflowRequest.count({
-      where: { status: { in: ['Pending', 'Under Review'] } },
+    const departments = deptRows.map((d) => {
+      const codeLc = d.code.toLowerCase();
+      const nameLc = d.name.toLowerCase();
+      const matches = (val?: string | null) => {
+        const v = String(val || '').trim().toLowerCase();
+        return v === codeLc || v === nameLc || (nameLc && v.includes(codeLc));
+      };
+      const deptFac = facultyRows.filter((f) => matches(f.department));
+      const deptActiveFac = deptFac.filter((f) => f.status.toLowerCase() === 'active').length;
+      const deptStu = studentRows.filter((s) => matches(s.department)).length;
+      return {
+        code: d.code,
+        name: d.name,
+        hod: d.hod,
+        hodEmail: d.hodEmail,
+        students: deptStu,
+        faculty: deptFac.length,
+        facultyOnDuty: deptActiveFac,
+        status: d.status,
+      };
     });
-
-    const departments = [
-      { code: 'CSE', name: 'Computer Science & Engineering', hod: 'Dr. P. K. Pattnaik', students: 540, faculty: 32, facultyOnDuty: 31, syllabusPace: 74, status: 'On Schedule', avgCgpa: 8.42, attendance: 91.2 },
-      { code: 'AIML', name: 'AI & Machine Learning', hod: 'Dr. S. K. Swain', students: 360, faculty: 22, facultyOnDuty: 21, syllabusPace: 72, status: 'On Schedule', avgCgpa: 8.28, attendance: 89.8 },
-      { code: 'ECE', name: 'Electronics & Communication', hod: 'Dr. M. R. Senapati', students: 380, faculty: 24, facultyOnDuty: 24, syllabusPace: 71, status: 'On Schedule', avgCgpa: 8.10, attendance: 88.6 },
-      { code: 'EEE', name: 'Electrical & Electronics', hod: 'Dr. S. K. Das', students: 290, faculty: 18, facultyOnDuty: 18, syllabusPace: 69, status: 'On Schedule', avgCgpa: 7.85, attendance: 87.4 },
-      { code: 'MECH', name: 'Mechanical Engineering', hod: 'Dr. B. K. Rout', students: 320, faculty: 22, facultyOnDuty: 20, syllabusPace: 68, status: 'Review Needed', avgCgpa: 7.68, attendance: 86.0 },
-      { code: 'CIVIL', name: 'Civil Engineering', hod: 'Dr. A. K. Nayak', students: 240, faculty: 16, facultyOnDuty: 15, syllabusPace: 67, status: 'Review Needed', avgCgpa: 7.72, attendance: 85.2 },
-      { code: 'MBA', name: 'Business Administration', hod: 'Dr. Rashmi Mohanty', students: 180, faculty: 14, facultyOnDuty: 14, syllabusPace: 76, status: 'On Schedule', avgCgpa: 7.90, attendance: 90.4 },
-      { code: 'MCA', name: 'Computer Applications', hod: 'Dr. T. P. Tripathy', students: 180, faculty: 12, facultyOnDuty: 12, syllabusPace: 75, status: 'On Schedule', avgCgpa: 8.02, attendance: 91.0 },
-    ];
 
     const upcomingDeadlines = [
       { date: '25 Oct 2026', title: 'Mid-Semester Continuous Assessment Marks Clearance', type: 'Academic', priority: 'High' },
       { date: '28 Oct 2026', title: 'Internal Quality Assurance Cell (IQAC) Quarterly Review', type: 'Governance', priority: 'High' },
       { date: '02 Nov 2026', title: 'Autonomous End-Semester Examination Hall Seating Optimization', type: 'Exam Cell', priority: 'Critical' },
-      { date: '10 Nov 2026', title: 'NAAC Cycle IV Peer Team Mock Verification', type: 'Accreditation', priority: 'Critical' },
-      { date: '15 Nov 2026', title: 'Even Semester Academic Calendar & Timetable Drafting', type: 'Planning', priority: 'Medium' },
     ];
 
-    const recentActivities = [
-      { time: '10 mins ago', user: 'Dr. P. K. Pattnaik (HOD CSE)', action: 'Recommended Faculty Duty Leave', detail: 'Dr. S. Mohanty for IEEE Conference' },
-      { time: '45 mins ago', user: 'Controller of Examinations', action: 'Submitted Result Moderation Roster', detail: 'Autumn 2026 Continuous Evaluation' },
-      { time: '2 hours ago', user: 'Training & Placement Office', action: 'Requested Placement Circular Clearance', detail: 'Cisco Systems Placement Drive' },
-      { time: '4 hours ago', user: 'Chief Estate Officer', action: 'Submitted Green Campus Audit Certificate', detail: 'Solar Phase II Commissioning' },
-      { time: 'Yesterday', user: 'Registrar Office', action: 'Verified AICTE Mandatory Disclosure', detail: 'Annual Academic Compliance 2026-27' },
-    ];
+    const recentActivities: any[] = [];
 
     return {
       success: true,
@@ -54,17 +79,17 @@ export class PrincipalService {
         academicYear,
         lastUpdated: new Date().toISOString(),
         kpis: {
-          totalStudents: totalStudents || 2490,
-          teachingFaculty: totalFaculty || 148,
-          nonTeachingStaff: totalStaff || 74,
-          activeDepartments: 8,
-          academicPrograms: 18,
-          studentAttendanceRate: 88.7,
-          facultyAttendanceRate: 96.8,
-          overallPassRate: 94.2,
-          pendingLeavesCount: 3,
+          totalStudents,
+          teachingFaculty: totalFaculty,
+          activeFaculty,
+          inactiveFaculty,
+          pendingFacultyActivation,
+          unassignedOfferings,
+          nonTeachingStaff: totalStaff,
+          activeDepartments: deptRows.filter((d) => d.status.toLowerCase() === 'active').length,
+          totalDepartments: deptRows.length,
+          academicPrograms: programmeCount,
           pendingApprovalsCount,
-          noticesAwaitingClearanceCount: 2,
         },
         departments,
         upcomingDeadlines,

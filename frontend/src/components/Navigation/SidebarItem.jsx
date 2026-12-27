@@ -30,6 +30,7 @@ export default function SidebarItem({
     <button
       type="button"
       className={`apna-sidebar-item ${isActive ? 'active' : ''}`}
+      data-testid={`sidebar-item-${itemId}`}
       onClick={handleClick}
       aria-current={isActive ? 'page' : undefined}
       title={item.label}

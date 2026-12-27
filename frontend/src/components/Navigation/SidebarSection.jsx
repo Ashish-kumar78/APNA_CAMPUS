@@ -19,6 +19,7 @@ export default function SidebarSection({
           <button
             type="button"
             className="apna-sidebar-section-toggle"
+            data-testid={`sidebar-section-${String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
             onClick={onToggle}
             aria-expanded={!isCollapsed}
           >

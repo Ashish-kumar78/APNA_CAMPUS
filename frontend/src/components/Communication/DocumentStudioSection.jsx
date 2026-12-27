@@ -2,6 +2,7 @@
 // Document Studio Section: Word-Style Editor, Official Gazette Templates, PDF/Word Export & Document Library
 
 import React, { useState, useEffect, useRef } from 'react';
+import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import {
   FileText, Plus, Download, Send, Trash2, Edit3, Save,
   Check, Eye, Copy, ArrowLeft, Sparkles, FileSpreadsheet,
@@ -672,7 +673,7 @@ export default function DocumentStudioSection({ activeAccount, onAttachToMessage
                 className="comm-word-editable-body"
                 contentEditable
                 suppressContentEditableWarning
-                dangerouslySetInnerHTML={{ __html: contentHtml }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(contentHtml) }}
                 onInput={() => {
                   if (editorRef.current) {
                     setContentHtml(editorRef.current.innerHTML);
@@ -708,7 +709,7 @@ export default function DocumentStudioSection({ activeAccount, onAttachToMessage
               <h1 className="text-xl font-bold text-slate-800 border-b pb-3 mb-4">{docTitle}</h1>
               <div
                 className="prose max-w-none text-slate-700 leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: contentHtml }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(contentHtml) }}
               />
             </div>
 

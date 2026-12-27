@@ -1,14 +1,35 @@
 import { Controller, Get, Query, UseGuards, Res } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
 import { Response } from 'express';
 import { ReportsService } from './reports.service';
 import { ReportQueryDto } from './reports.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { Permissions } from '../auth/permissions.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 
 @ApiTags('Reports')
 @Controller('reports')
 @UseGuards(JwtAuthGuard)
+@Roles(
+  Role.SUPER_ADMIN,
+  Role.MANAGEMENT,
+  Role.PRINCIPAL,
+  Role.ADMIN,
+  Role.HOD,
+  Role.FACULTY,
+  Role.EXAM_CELL,
+  Role.ACCOUNTS,
+  Role.HOSTEL,
+  Role.WARDEN,
+  Role.LIBRARY,
+  Role.PLACEMENT,
+  Role.TRANSPORT,
+  Role.ADMISSIONS,
+  Role.SCHOLARSHIP,
+)
+@Permissions('reports.read')
 @ApiBearerAuth()
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}

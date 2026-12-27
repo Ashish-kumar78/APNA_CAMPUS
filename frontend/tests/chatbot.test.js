@@ -14,17 +14,18 @@ describe('Apna AI Assistant - Frontend Chatbot Integration Tests', () => {
     }
   });
 
-  it('should formulate correct askChatbot request payload with message, history, context, and user', async () => {
+  it('should formulate safe askChatbot request payload WITHOUT client-supplied user/role', async () => {
     const mockResponse = {
       success: true,
-      reply: 'Your attendance is 92%.',
-      source: 'campus-live-data',
-      suggestions: ['Check my CGPA', 'When are internal exams?'],
+      reply: 'No verified records available.',
+      source: 'data-unavailable',
+      suggestions: ['Show latest campus notices'],
     };
 
     const originalFetch = global.fetch;
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
+      headers: { get: () => 'application/json' },
       json: async () => mockResponse,
     });
 
@@ -33,7 +34,6 @@ describe('Apna AI Assistant - Frontend Chatbot Integration Tests', () => {
         'What is my attendance percentage?',
         [{ role: 'user', content: 'Hello' }],
         { page: 'attendance', tab: 'attendance' },
-        { role: 'student', identifier: '2305201001' }
       );
 
       expect(global.fetch).toHaveBeenCalledTimes(1);
@@ -44,9 +44,9 @@ describe('Apna AI Assistant - Frontend Chatbot Integration Tests', () => {
       expect(requestBody.message).toBe('What is my attendance percentage?');
       expect(requestBody.history.length).toBe(1);
       expect(requestBody.context.page).toBe('attendance');
-      expect(requestBody.user.role).toBe('student');
+      // Phase 0.3 privacy/RBAC invariant: frontend NEVER sends authoritative user/role
+      expect(requestBody.user).toBeUndefined();
       expect(res.success).toBe(true);
-      expect(res.reply).toBe('Your attendance is 92%.');
     } finally {
       global.fetch = originalFetch;
     }
@@ -55,11 +55,11 @@ describe('Apna AI Assistant - Frontend Chatbot Integration Tests', () => {
   it('should handle role-specific questions and provide valid suggestions', () => {
     const studentQueries = [
       'What is my attendance percentage?',
-      'Check my CGPA and SGPA',
-      'How to download ID card?',
+      'Show my published marks',
+      'Check my fee status',
     ];
     const hodQueries = [
-      'Which marks submissions are pending approval?',
+      'Show marks pending approval',
       'How many students are in my department?',
       'Which students have attendance below 75%?',
     ];

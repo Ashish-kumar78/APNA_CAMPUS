@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import HodAttendanceWorkbench from './AttendanceModules/HodAttendanceWorkbench.jsx';
 import {
   ShieldCheck,
   Users,
@@ -1207,18 +1208,26 @@ export default function HodPortal({ account, onLogout }) {
             </div>
           )}
 
-          {/* TAKE ATTENDANCE TAB */}
+          {/* TAKE ATTENDANCE TAB — HOD Attendance Governance Workbench + Existing Module */}
           {activeTab === 'take-attendance' && (
-            <div style={{ marginBottom: '24px' }}>
-              <TakeAttendanceModule
-                account={account}
-                role="hod"
-                initialOpenModel={openAttendanceModel}
-                onBackToDashboard={() => {
-                  setOpenAttendanceModel(false);
-                  setActiveTab('dashboard');
-                }}
-              />
+            <div style={{ marginBottom: '24px', display: 'grid', gap: '1rem' }}>
+              <HodAttendanceWorkbench department={account?.department || ''} />
+              <details style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '0.75rem' }}>
+                <summary style={{ cursor: 'pointer', fontWeight: 600, color: '#334155', fontSize: '0.88rem' }}>
+                  Legacy / Smart CCTV Attendance Module (Optional)
+                </summary>
+                <div style={{ marginTop: '0.75rem' }}>
+                  <TakeAttendanceModule
+                    account={account}
+                    role="hod"
+                    initialOpenModel={openAttendanceModel}
+                    onBackToDashboard={() => {
+                      setOpenAttendanceModel(false);
+                      setActiveTab('dashboard');
+                    }}
+                  />
+                </div>
+              </details>
             </div>
           )}
 
